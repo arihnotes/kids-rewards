@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.15';
+const VER = '2026.12.28.16';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -32,6 +32,7 @@ const IC = {
 const ICON_KEYS = ['moon','sun','sunset','book','open','drop','pencil','broom','spark','star','heart','clock'];
 
 const FACE_HAPPY = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="fh" cx="34%" cy="28%"><stop offset="0" stop-color="#ffe98a"/><stop offset="1" stop-color="#ffb020"/></radialGradient></defs><circle cx="32" cy="32" r="29" fill="url(#fh)"/><circle cx="23" cy="26.5" r="3.6" fill="#5a3b00"/><circle cx="41" cy="26.5" r="3.6" fill="#5a3b00"/><path d="M20 37c3.6 6.2 8.4 9.2 12 9.2s8.4-3 12-9.2" stroke="#5a3b00" stroke-width="3.6" fill="none" stroke-linecap="round"/><circle cx="15.5" cy="36" r="4.2" fill="#ff8b94" opacity=".5"/><circle cx="48.5" cy="36" r="4.2" fill="#ff8b94" opacity=".5"/></svg>';
+const FACE_SKIP = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="#e7ecf7"/><circle cx="32" cy="32" r="27" fill="none" stroke="#9fb0cf" stroke-width="3" stroke-dasharray="7 6"/><path d="M22 32h20" stroke="#64748b" stroke-width="5" stroke-linecap="round"/><path d="M26 22.5l12 19" stroke="#9fb0cf" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg>';
 const FACE_SAD = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="fs" cx="34%" cy="28%"><stop offset="0" stop-color="#dfe5ff"/><stop offset="1" stop-color="#93a4ea"/></radialGradient></defs><circle cx="32" cy="32" r="29" fill="url(#fs)"/><circle cx="23" cy="27" r="3.6" fill="#2b3468"/><circle cx="41" cy="27" r="3.6" fill="#2b3468"/><path d="M22 44.5c2.9-5.2 6.5-7.7 10-7.7s7.1 2.5 10 7.7" stroke="#2b3468" stroke-width="3.6" fill="none" stroke-linecap="round"/><path d="M44.5 32.5s3.2 3.6 3.2 5.5a3.2 3.2 0 0 1-6.4 0c0-1.9 3.2-5.5 3.2-5.5z" fill="#7fd4ff"/></svg>';
 const COIN = '<svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#ffc94d"/><circle cx="12" cy="12" r="7.8" fill="#ffdf8a"/><path d="M12 6.6l1.5 3.1 3.4.5-2.5 2.4.6 3.4L12 14.4l-3 1.6.6-3.4L7.1 10.2l3.4-.5z" fill="#a56b00"/></svg>';
 const LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.9 6 6.6 1-4.8 4.6 1.1 6.5L12 17.4 6.2 20.5l1.1-6.5L2.5 9.4l6.6-1z"/></svg>';
@@ -354,8 +355,17 @@ function weekCoins(kid, base){
 }
 function dayProgress(kid, dateStr){
   const ts = tasksForDate(dateStr);
+  const skipped = ts.filter(t => markOf(kid, dateStr, t.id) === 2).length;
+  const total = ts.length - skipped;
   const done = ts.filter(t => markOf(kid, dateStr, t.id) === 1).length;
-  return { done, total: ts.length, pct: ts.length ? Math.round(done * 100 / ts.length) : 0 };
+  return { done, total, skipped, pct: total ? Math.round(done * 100 / total) : 0 };
+}
+function examOf(k){
+  if (!k || !k.exam) return null;
+  const sc = k.exam.score;
+  if (sc === null || sc === undefined || sc === '') return null;
+  const mx = Math.round(Number(k.exam.max)) || 100;
+  return { score: Math.round(Number(sc)), max: mx };
 }
 function isPastDate(ds){ return ds < ymd(new Date()); }
 function kidById(id){ return S.kids.find(k => k.id === id) || null; }
@@ -445,6 +455,14 @@ function viewSetup(){
           <div class="krowbtns">
             <button class="photobtn" data-act="photo" data-kid="${k.id}"><span class="pico"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>${k.img ? 'تغيير الصورة' : 'صورة'}</button>
             ${k.img ? `<button class="btn sm ghost" data-act="delphoto" data-kid="${k.id}">شيل الصورة</button>` : ''}
+            <div class="examfield">
+              <span class="elbl">الدرجة النهائية في الامتحان</span>
+              <div class="examrow">
+                <input type="number" inputmode="numeric" min="0" step="1" class="esc" data-act="examscore" data-kid="${k.id}" value="${examOf(k) ? examOf(k).score : ''}" placeholder="—" />
+                <span class="of">من</span>
+                <input type="number" inputmode="numeric" min="1" step="1" class="emx" data-act="examax" data-kid="${k.id}" value="${k.exam && k.exam.max ? k.exam.max : 100}" />
+              </div>
+            </div>
           </div>
         </div>`).join('') : `<div class="empty">لسه مفيش أسماء — اكتب أول اسم تحت.</div>`}
     </div>
@@ -495,6 +513,7 @@ function viewPick(){
         </button>
         <div class="name">${esc(k.name)}</div>
         <div class="go">كوين النهاردة ${ar(coinsOf(k.id, ymd(new Date())))}<br>مكافأة الأسبوع ${ar(money(weekCoins(k.id) * S.settings.coin))} ج.م</div>
+        ${examOf(k) ? `<div class="exambadge">الدرجة النهائية ${ar(examOf(k).score)} من ${ar(examOf(k).max)}</div>` : ''}
       </div>`).join('')}
     <button class="kidcard addcard" data-act="go" data-route="setup">
       <span class="plus">+</span>
@@ -521,7 +540,7 @@ function viewToday(){
   const tasksHtml = ts.length ? ts.map(t => {
     const m = markOf(kid.id, viewDate, t.id);
     const locked = m !== 0;
-    return `<div class="task ${m === 1 ? 'done' : m === -1 ? 'missed' : ''}" data-taskcard="${t.id}">
+    return `<div class="task ${m === 1 ? 'done' : m === -1 ? 'missed' : m === 2 ? 'skipped' : ''}" data-taskcard="${t.id}">
       <div class="top">
         <span class="ico"><svg viewBox="0 0 24 24">${IC[t.icon] || IC.star}</svg></span>
         <div>
@@ -532,8 +551,9 @@ function viewToday(){
       <div class="faces">
         <button class="face happy ${m === 1 ? 'on' : ''}" data-act="mark" data-v="1" data-task="${t.id}" ${(past || locked) ? 'disabled' : ''}>${FACE_HAPPY}<span>أنجز</span></button>
         <button class="face sad ${m === -1 ? 'on' : ''}" data-act="mark" data-v="-1" data-task="${t.id}" ${(past || locked) ? 'disabled' : ''}>${FACE_SAD}<span>لم ينجز</span></button>
+        <button class="face skip ${m === 2 ? 'on' : ''}" data-act="mark" data-v="2" data-task="${t.id}" ${(past || locked) ? 'disabled' : ''}>${FACE_SKIP}<span>مفيش النهاردة</span></button>
       </div>
-      ${locked ? '<div class="locked">اتسجل — مش هيتغير</div>' : ''}
+      ${locked ? `<div class="locked">${m === 2 ? 'مفيش النهاردة — مش محسوب في النسبة' : 'اتسجل — مش هيتغير'}</div>` : ''}
     </div>`;
   }).join('') : `<div class="empty">مفيش مهام متحددة لليوم ده — روح لتاب «الأسبوع» وحدّد المهام.</div>`;
 
@@ -662,11 +682,11 @@ function viewWeek(){
 
 /* ----- الترتيب ----- */
 function viewRank(){
-  const rows = S.kids.map(k => ({ k, wk: weekCoins(k.id), today: coinsOf(k.id, ymd(new Date())) }))
+  const rows = S.kids.map(k => ({ k, wk: weekCoins(k.id), today: coinsOf(k.id, ymd(new Date())), ex: examOf(k) }))
     .sort((a, b) => b.wk - a.wk);
   const max = Math.max(1, ...rows.map(r => Math.abs(r.wk)));
   return `
-  <div class="pickhead" style="margin-top:8px"><h1 style="font-size:clamp(24px,4vw,36px)">مين أكتر واحد ملتزم؟</h1><p>بالكوينز من بداية الأسبوع</p></div>
+  <div class="pickhead" style="margin-top:8px"><h1 style="font-size:clamp(24px,4vw,36px)">مين أكتر واحد ملتزم؟</h1><p>بالكوينز من بداية الأسبوع · والدرجة النهائية في الامتحان</p></div>
   <div class="panel">
     <div class="rank">
       ${rows.map((r, i) => `<div class="rrow ${r.k.id === kidId ? 'me' : ''}">
@@ -676,7 +696,8 @@ function viewRank(){
           <small>النهاردة ${ar(r.today)} · الأسبوع ${ar(money(r.wk * S.settings.coin))} ج.م</small>
           <div class="rbar"><i style="width:${Math.round(Math.abs(r.wk) * 100 / max)}%"></i></div>
         </div>
-        <div class="rcoins">${ar(r.wk)}</div>
+        <div class="rexam"><small>الدرجة</small>${r.ex ? `<b>${ar(r.ex.score)}</b><i>من ${ar(r.ex.max)}</i>` : '<b>—</b>'}</div>
+        <div class="rcoins"><small>كوينز</small><b>${ar(r.wk)}</b></div>
       </div>`).join('')}
     </div>
   </div>`;
@@ -983,11 +1004,11 @@ document.addEventListener('click', (ev) => {
     if (card){
       card.classList.remove('pop','shake');
       void card.offsetWidth;
-      card.classList.add(after === v ? (v === 1 ? 'pop' : 'shake') : 'pop');
+      card.classList.add(after === v ? (v === 1 ? 'pop' : v === -1 ? 'shake' : 'pop') : 'pop');
     }
     if (after === v){
       if (v === 1) Sound.play('right');
-      else Sound.play('wrong');
+      else if (v === -1) Sound.play('wrong');
     }
     render();
     const p = dayProgress(kidId, viewDate);
@@ -1028,8 +1049,22 @@ document.addEventListener('click', (ev) => {
 });
 
 document.addEventListener('input', (ev) => {
-  const el = ev.target.closest('[data-act="rename"],[data-act="renametask"]');
+  const el = ev.target.closest('[data-act="rename"],[data-act="renametask"],[data-act="examscore"],[data-act="examax"]');
   if (!el) return;
+  if (el.dataset.act === 'examscore' || el.dataset.act === 'examax'){
+    const k = kidById(el.dataset.kid);
+    if (!k) return;
+    k.exam = k.exam || { score: null, max: 100 };
+    if (el.dataset.act === 'examscore'){
+      const v = el.value.trim();
+      k.exam.score = v === '' ? null : Math.max(0, Math.round(Number(v)));
+      if (k.exam.score !== null && k.exam.max && k.exam.score > k.exam.max) k.exam.max = k.exam.score;
+    } else {
+      const m = Math.round(Number(el.value));
+      k.exam.max = m > 0 ? m : 100;
+    }
+    save(); return;
+  }
   if (el.dataset.act === 'rename'){
     const k = kidById(el.dataset.kid);
     if (k) { k.name = el.value; save(); }
