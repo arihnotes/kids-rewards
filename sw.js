@@ -1,8 +1,10 @@
-/* نجوم البيت — service worker */
-const CACHE = 'stars-home-v2';
+/* نجوم البيت — service worker
+   الصفحة: الشبكة أولًا (علشان أي تحديث يوصل فورًا) والكاش لو مفيش نت.
+   الملفات: من الكاش فورًا، والتحديث بيوصل لأن كل إصدار بيغيّر ?v= في index.html */
+const CACHE = 'stars-home-v3';
 const SHELL = [
-  './', 'index.html', 'app.js', 'manifest.webmanifest', 'icon.svg',
-  'audio.js'
+  './', 'index.html', 'manifest.webmanifest', 'icon.svg',
+  'audio.js?v=2026.12.28.1', 'app.js?v=2026.12.28.1'
 ];
 
 self.addEventListener('install', (e) => {
@@ -26,20 +28,29 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+
+  if (req.mode === 'navigate') {
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) c.put('index.html', res.clone());
+        return res;
+      } catch (err) {
+        const hit = (await c.match('index.html')) || (await c.match('./'));
+        if (hit) return hit;
+        throw err;
+      }
+    })());
+    return;
+  }
+
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
-    const hit = await c.match(req, { ignoreSearch: true });
+    const hit = await c.match(req);
     if (hit) return hit;
-    try {
-      const res = await fetch(req);
-      if (res && res.ok) c.put(req, res.clone());
-      return res;
-    } catch (err) {
-      if (req.mode === 'navigate') {
-        const shell = await c.match('index.html');
-        if (shell) return shell;
-      }
-      throw err;
-    }
+    const res = await fetch(req);
+    if (res && res.ok) c.put(req, res.clone());
+    return res;
   })());
 });
