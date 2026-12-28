@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.1';
+const VER = '2026.12.28.2';
 const KEY = 'stars-home-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
@@ -315,7 +315,7 @@ function viewPick(){
       <button class="kidcard" data-act="pickkid" data-kid="${k.id}">
         ${avatarHtml(k)}
         <div class="name">${esc(k.name)}</div>
-        <div class="go">كوين النهاردة: ${ar(coinsOf(k.id, ymd(new Date())))}<br>مكافأة الأسبوع: ${ar(money(weekCoins(k.id) * S.settings.coin))} ج.م</div>
+        <div class="go">كوين النهاردة ${ar(coinsOf(k.id, ymd(new Date())))}<br>مكافأة الأسبوع ${ar(money(weekCoins(k.id) * S.settings.coin))} ج.م</div>
       </button>`).join('')}
     <button class="kidcard addcard" data-act="go" data-route="setup">
       <span class="plus">+</span>
