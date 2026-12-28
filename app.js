@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.6';
+const VER = '2026.12.28.7';
 const KEY = 'stars-home-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
@@ -58,6 +58,119 @@ function hijri(d){
   } catch(e){ return ''; }
 }
 
+
+/* ---------- مواقيت الصلاة (حساب فلكي على الجهاز، طريقة الهيئة المصرية العامة للمساحة) ---------- */
+const PRAYER_DEFS = [['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']];
+const PRAYER_ICON = { fajr:'moon', dhuhr:'sun', asr:'sunset', maghrib:'sunset', isha:'moon' };
+const CITIES = [
+  ['أسيوط', 27.1809, 31.1837], ['القاهرة', 30.0444, 31.2357], ['الجيزة', 30.0131, 31.2089],
+  ['الإسكندرية', 31.2001, 29.9187], ['المنصورة', 31.0409, 31.3785], ['طنطا', 30.7865, 31.0004],
+  ['الزقازيق', 30.5877, 31.5020], ['بنها', 30.4660, 31.1848], ['شبين الكوم', 30.5503, 31.0090],
+  ['كفر الشيخ', 31.1107, 30.9388], ['دمياط', 31.4165, 31.8133], ['بورسعيد', 31.2653, 32.3019],
+  ['الإسماعيلية', 30.5965, 32.2715], ['السويس', 29.9668, 32.5498], ['الفيوم', 29.3084, 30.8428],
+  ['بني سويف', 29.0661, 31.0994], ['المنيا', 28.1099, 30.7503], ['سوهاج', 26.5591, 31.6957],
+  ['قنا', 26.1551, 32.7160], ['الأقصر', 25.6872, 32.6396], ['أسوان', 24.0889, 32.8998],
+  ['الغردقة', 27.2579, 33.8116], ['شرم الشيخ', 27.9158, 34.3300], ['مرسى مطروح', 31.3543, 27.2373]
+];
+const PT = {
+  D2R: Math.PI / 180, R2D: 180 / Math.PI,
+  sin(d){ return Math.sin(d * this.D2R); },
+  cos(d){ return Math.cos(d * this.D2R); },
+  tan(d){ return Math.tan(d * this.D2R); },
+  arcsin(x){ return this.R2D * Math.asin(x); },
+  arccos(x){ return this.R2D * Math.acos(x); },
+  arctan2(y, x){ return this.R2D * Math.atan2(y, x); },
+  arccot(x){ return this.R2D * Math.atan(1 / x); },
+  fixAngle(a){ return ((a % 360) + 360) % 360; },
+  fixHour(a){ return ((a % 24) + 24) % 24; },
+  sunPosition(jd){
+    const D = jd - 2451545.0;
+    const g = this.fixAngle(357.529 + 0.98560028 * D);
+    const q = this.fixAngle(280.459 + 0.98564736 * D);
+    const L = this.fixAngle(q + 1.915 * this.sin(g) + 0.020 * this.sin(2 * g));
+    const e = 23.439 - 0.00000036 * D;
+    const RA = this.fixHour(this.arctan2(this.cos(e) * this.sin(L), this.cos(L)) / 15);
+    return { decl: this.arcsin(this.sin(e) * this.sin(L)), eqt: q / 15 - RA };
+  },
+  julian(y, m, d){
+    if (m <= 2){ y -= 1; m += 12; }
+    const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4);
+    return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5;
+  },
+  times(y, mo, d, lat, lng, tz, fajrAngle, ishaAngle){
+    fajrAngle = fajrAngle || 19.5; ishaAngle = ishaAngle || 17.5;
+    const self = this;
+    const jd = this.julian(y, mo, d) - lng / (15 * 24);
+    const midDay = (t) => self.fixHour(12 - self.sunPosition(jd + t).eqt);
+    const sunAngleTime = (angle, t, dir) => {
+      const decl = self.sunPosition(jd + t).decl;
+      const noon = midDay(t);
+      const x = (-self.sin(angle) - self.sin(decl) * self.sin(lat)) / (self.cos(decl) * self.cos(lat));
+      const t2 = self.arccos(Math.max(-1, Math.min(1, x))) / 15;
+      return noon + (dir === 'ccw' ? -t2 : t2);
+    };
+    const asrTime = (factor, t) => {
+      const decl = self.sunPosition(jd + t).decl;
+      const angle = -self.arccot(factor + self.tan(Math.abs(lat - decl)));
+      return sunAngleTime(angle, t, 'cw');
+    };
+    const adj = (t) => self.fixHour(t + tz - lng / 15);
+    return {
+      fajr: adj(sunAngleTime(fajrAngle, 5 / 24, 'ccw')),
+      sunrise: adj(sunAngleTime(0.833, 6 / 24, 'ccw')),
+      dhuhr: adj(midDay(12 / 24)),
+      asr: adj(asrTime(1, 13 / 24)),
+      maghrib: adj(sunAngleTime(0.833, 18 / 24, 'cw')),
+      isha: adj(sunAngleTime(ishaAngle, 18 / 24, 'cw'))
+    };
+  }
+};
+function tzOffsetFor(date){
+  const tz = (S.settings.prayer && S.settings.prayer.tz) || 'Africa/Cairo';
+  try {
+    const dtf = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const parts = dtf.formatToParts(date).reduce((a, p) => (a[p.type] = p.value, a), {});
+    const asUTC = Date.UTC(+parts.year, +parts.month - 1, +parts.day, (+parts.hour) % 24, +parts.minute, +parts.second);
+    return Math.round(((asUTC - date.getTime()) / 3600000) * 4) / 4;
+  } catch(e){ return 2; }
+}
+function prayerTimesFor(dateStr){
+  const p = S.settings.prayer || {};
+  const d = fromYmd(dateStr);
+  const noonUtc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0));
+  const tz = tzOffsetFor(noonUtc);
+  const h = PT.times(d.getFullYear(), d.getMonth() + 1, d.getDate(), p.lat, p.lng, tz);
+  const out = {};
+  for (const k in h){
+    const mins = Math.round(h[k] * 60) % 1440;
+    const at = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0) + (mins - tz * 60) * 60000);
+    out[k] = { mins, at };
+  }
+  return out;
+}
+function fmtHM(mins){
+  const h = Math.floor(mins / 60) % 24, m = mins % 60;
+  return ar(String(h).padStart(2, '0')) + ':' + ar(String(m).padStart(2, '0'));
+}
+function nextPrayer(){
+  const now = Date.now();
+  const t = prayerTimesFor(ymd(new Date()));
+  for (const [k] of PRAYER_DEFS){
+    if (t[k].at.getTime() > now) return { key: k, at: t[k].at, mins: t[k].mins };
+  }
+  const tm = new Date(); tm.setDate(tm.getDate() + 1);
+  const t2 = prayerTimesFor(ymd(tm));
+  return { key: 'fajr', at: t2.fajr.at, mins: t2.fajr.mins };
+}
+function nextPrayerLabel(){
+  const n = nextPrayer();
+  const label = (PRAYER_DEFS.find(x => x[0] === n.key) || ['', ''])[1];
+  const diff = Math.max(0, Math.round((n.at.getTime() - Date.now()) / 60000));
+  const hh = Math.floor(diff / 60), mm = diff % 60;
+  const cd = hh ? `بعد ${ar(hh)} ساعة${mm ? ' و' + ar(mm) + ' دقيقة' : ''}` : `بعد ${ar(mm)} دقيقة`;
+  return { label, time: fmtHM(n.mins), cd };
+}
+
 /* ---------- الحالة ---------- */
 function defaultState(){
   const tasks = [
@@ -66,7 +179,10 @@ function defaultState(){
   ].map(([name, icon]) => ({ id: uid(), name, icon, days: [0,1,2,3,4,5,6] }));
   return {
     v: 1,
-    settings: { coin: 0.5, gain: 1, deduct: 1, weekStart: 6, sound: true, theme: 'dark' },
+    settings: {
+      coin: 0.5, gain: 1, deduct: 1, weekStart: 6, sound: true, theme: 'dark',
+      prayer: { on: true, notify: false, city: 'أسيوط', lat: 27.1809, lng: 31.1837, tz: 'Africa/Cairo' }
+    },
     kids: [], tasks, log: {}
   };
 }
@@ -76,6 +192,7 @@ function load(){
     if (raw){
       const s = JSON.parse(raw);
       s.settings = Object.assign(defaultState().settings, s.settings || {});
+      s.settings.prayer = Object.assign(defaultState().settings.prayer, s.settings.prayer || {});
       if (!Array.isArray(s.kids)) s.kids = [];
       if (!Array.isArray(s.tasks) || !s.tasks.length) s.tasks = defaultState().tasks;
       if (!s.log || typeof s.log !== 'object') s.log = {};
@@ -101,7 +218,8 @@ let justSaved = null;
 /* ---------- الصوت ---------- */
 const Sound = {
   ctx: null, bufs: {}, loading: null, pending: [],
-  names: ['right','wrong','done'],
+  names: ['right','wrong','done','adhanShort'],
+  adhanFullBuf: null, adhanFullTried: false,
   init(){
     if (!this.ctx){
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -131,12 +249,46 @@ const Sound = {
     g.gain.value = 1;
     src.buffer = buf; src.connect(g); g.connect(ctx.destination); src.start();
   },
+  /* خطة بديلة: نغمة من WebAudio لو الملف ما اشتغلش */
+  tone(freq, start, dur, type, vol){
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    const t0 = ctx.currentTime + start;
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(vol == null ? 0.18 : vol, t0 + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(t0); o.stop(t0 + dur + 0.03);
+  },
+  synth(name){
+    if (name === 'right'){ [523,659,784,1047].forEach((f,i) => this.tone(f, i*0.08, 0.26, 'triangle', 0.16)); }
+    else if (name === 'wrong'){ this.tone(311, 0, 0.32, 'sine', 0.18); this.tone(233, 0.18, 0.42, 'sine', 0.16); }
+    else if (name === 'done'){ [523,659,784,1047,1319].forEach((f,i) => this.tone(f, i*0.11, 0.4, 'triangle', 0.15)); }
+    else if (name === 'adhanShort'){ [440,554,659,554,440].forEach((f,i) => this.tone(f, i*1.1, 1.0, 'sine', 0.12)); }
+    else { [440,554,659].forEach((f,i) => this.tone(f, i*1.2, 1.2, 'sine', 0.11)); }
+  },
+  loadAdhanFull(){
+    if (this.adhanFullTried) return Promise.resolve(this.adhanFullBuf);
+    this.adhanFullTried = true;
+    return fetch('azan-full-v1.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+      .then(b => new Promise((res, rej) => this.ctx.decodeAudioData(b, res, rej)))
+      .then(buf => { this.adhanFullBuf = buf; return buf; })
+      .catch(() => null);
+  },
   play(name){
     if (!S.settings.sound) return;
     const ctx = this.init();
     if (!ctx) return;
+    if (name === 'adhanFull'){
+      if (this.adhanFullBuf){ this.playBuffer(this.adhanFullBuf); return; }
+      this.loadAdhanFull().then(buf => { if (buf) this.playBuffer(buf); else this.play('adhanShort'); });
+      return;
+    }
     const buf = this.bufs[name];
     if (buf){ this.playBuffer(buf); return; }
+    if (!(window.KIDS_AUDIO && window.KIDS_AUDIO[name])){ this.synth(name); return; }
     if (this.pending.indexOf(name) === -1) this.pending.push(name);
     if (this.loading) this.loading.then(() => {
       const q = this.pending; this.pending = [];
@@ -335,7 +487,7 @@ function viewToday(){
         <span class="ico"><svg viewBox="0 0 24 24">${IC[t.icon] || IC.star}</svg></span>
         <div>
           <div class="tname">${esc(t.name)}</div>
-          <div class="val">أنجز <b>+${ar(S.settings.gain)}</b> · لم ينجز <b style="color:#fb7185">−${ar(S.settings.deduct)}</b></div>
+          <div class="val">أنجز <b class="plus">+${ar(S.settings.gain)}</b> · لم ينجز <b class="minus">−${ar(S.settings.deduct)}</b></div>
         </div>
       </div>
       <div class="faces">
@@ -344,6 +496,22 @@ function viewToday(){
       </div>
     </div>`;
   }).join('') : `<div class="empty">مفيش مهام متحددة لليوم ده — روح لتاب «الأسبوع» وحدّد المهام.</div>`;
+
+  const ptimes = prayerTimesFor(ymd(new Date()));
+  const np = nextPrayerLabel();
+  const prayerCard = (S.settings.prayer && S.settings.prayer.on) ? `
+    <div class="panel" style="margin-top:18px">
+      <h3 style="margin-bottom:10px"><span class="dot"></span>مواقيت الصلاة · ${esc(S.settings.prayer.city || 'أسيوط')}</h3>
+      <div class="ptimes">
+        ${PRAYER_DEFS.map(([k, label]) => `<div class="ptime ${k === np.key ? 'next' : ''}">
+          <span class="pi"><svg viewBox="0 0 24 24">${IC[PRAYER_ICON[k]] || IC.moon}</svg></span>
+          <span class="pn">${label}</span>
+          <span class="pv">${fmtHM(ptimes[k].mins)}</span>
+        </div>`).join('')}
+      </div>
+      <div class="pnext" id="prayerNext">${np.label} ${np.time} · ${np.cd}</div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" data-act="go" data-route="settings">تعديل المدينة والإشعارات</button></div>
+    </div>` : '';
 
   return `
   <div class="hero">
@@ -359,6 +527,8 @@ function viewToday(){
       <div class="pill green"><div><span class="lbl">مكافأة الأسبوع</span>${ar(money(wk * S.settings.coin))} ج.م</div></div>
     </div>
   </div>
+
+  ${prayerCard}
 
   <div class="grid today">
     <div class="panel">
@@ -530,6 +700,34 @@ function viewSettings(){
     </div>
 
     <div class="panel">
+      <h3><span class="dot"></span>مواقيت الصلاة والإشعارات</h3>
+      <div class="field"><label>مواقيت الصلاة في التطبيق</label>
+        <div class="switch ${S.settings.prayer.on ? 'on' : ''}" data-act="prayerToggle"><i></i></div></div>
+      <div class="field"><label>المدينة<span class="hint">الحساب بيتم على الجهاز من إحداثيات المدينة</span></label>
+        <select data-set="prayerCity">${CITIES.map(c => `<option value="${c[0]}" ${S.settings.prayer.city === c[0] ? 'selected' : ''}>${c[0]}</option>`).join('')}</select></div>
+      <div class="field"><label>موقعي الحالي<span class="hint">لو وافقت على إذن الموقع، الإحداثيات بتتحفظ على الجهاز</span></label>
+        <button class="btn sm" data-act="useMyLocation">استخدم موقعي</button></div>
+      <div class="field"><label>إشعارات الصلاة<span class="hint">إشعار النظام (لو التطبيق مفتوح أو في الخلفية)</span></label>
+        <div class="switch ${S.settings.prayer.notify ? 'on' : ''}" data-act="prayerNotify"><i></i></div></div>
+      <div class="field"><label>صوت الأذان</label>
+        <select data-set="prayerAdhan">
+          <option value="short" ${S.settings.prayer.adhan !== 'full' ? 'selected' : ''}>تنبيه قصير</option>
+          <option value="full" ${S.settings.prayer.adhan === 'full' ? 'selected' : ''}>أذان كامل</option>
+        </select></div>
+      <div class="field"><label>كتم الأذان<span class="hint">الإشعار بيفضل يظهر من غير صوت</span></label>
+        <div class="switch ${S.settings.prayer.mute ? 'on' : ''}" data-act="prayerMute"><i></i></div></div>
+      <div class="row"><button class="btn sm" data-act="adhanTest" data-name="short">تجربة القصير</button><button class="btn sm" data-act="adhanTest" data-name="full">تجربة الكامل</button></div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="dot"></span>عن التطبيق</h3>
+      <div class="note" style="margin-top:0">${esc(APP_NAME)} — جدول مهام ومكافآت للأولاد. كل البيانات على الجهاز، مفيش سيرفر ومفيش تسجيل.</div>
+      <div class="note">مواقيت الصلاة: حساب فلكي على الجهاز، طريقة الهيئة المصرية العامة للمساحة، توقيت Africa/Cairo. النتيجة تقريبية ±دقيقتين.</div>
+      <div class="note">تسجيل الأذان: Adhan wiki.oga — Jarih — CC BY-SA 3.0 · Azan.ogg — Andrewler — CC BY-SA 4.0 — عبر ويكيميديا كومنز</div>
+      <div class="note">الإصدار ${ar(VER)}</div>
+    </div>
+
+    <div class="panel">
       <h3><span class="dot"></span>الشكل والصوت</h3>
       <div class="field"><label>الصوت<span class="hint">نغمة صح لما ينجز، ونغمة غلط لما مينجزش</span></label>
         <div class="switch ${S.settings.sound ? 'on' : ''}" data-act="sound"><i></i></div></div>
@@ -537,10 +735,70 @@ function viewSettings(){
         <div class="switch ${S.settings.theme === 'dark' ? 'on' : ''}" data-act="theme"><i></i></div></div>
       <div class="field"><label>تجربة الأصوات</label>
         <div class="row"><button class="btn sm" data-act="test" data-name="right">صح</button><button class="btn sm" data-act="test" data-name="wrong">غلط</button><button class="btn sm" data-act="test" data-name="done">خلّصت</button></div></div>
-      <div class="note">الإصدار ${ar(VER)} · البيانات محفوظة على الجهاز. لو مسحت بيانات المتصفح هتتمسح معاها.</div>
+      <div class="note">البيانات محفوظة على الجهاز. لو مسحت بيانات المتصفح هتتمسح معاها.</div>
       <div class="row" style="margin-top:12px"><button class="btn danger" data-act="reset">تصفير كل البيانات</button></div>
     </div>
   </div>`;
+}
+
+
+/* ---------- إشعارات الصلاة ---------- */
+let swReg = null;
+function notifySystem(title, body){
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+    const opts = { body, dir: 'rtl', lang: 'ar', icon: 'icon.svg', badge: 'icon.svg', tag: 'prayer' };
+    if (swReg && swReg.showNotification) swReg.showNotification(title, opts);
+    else new Notification(title, opts);
+    return true;
+  } catch(e){ return false; }
+}
+function prayerSeenKey(){ return KEY + ':prayer:' + ymd(new Date()); }
+function prayerSeen(){
+  try { return JSON.parse(localStorage.getItem(prayerSeenKey()) || '{}'); } catch(e){ return {}; }
+}
+function markPrayerSeen(k){
+  const o = prayerSeen(); o[k] = 1;
+  try { localStorage.setItem(prayerSeenKey(), JSON.stringify(o)); } catch(e){}
+}
+function showPrayerAlert(label, mins){
+  const old = document.querySelector('.palert');
+  if (old) old.remove();
+  const pr = S.settings.prayer || {};
+  const el = document.createElement('div');
+  el.className = 'palert';
+  el.innerHTML = `<div class="pbox">
+    <div class="ptitle">حان الآن وقت صلاة ${label}</div>
+    <div class="psub">${fmtHM(mins)} · ${esc(pr.city || '')}</div>
+    <div class="row" style="margin-top:12px; justify-content:center">
+      <button class="btn primary" data-act="adhanPlay">تشغيل الأذان</button>
+      <button class="btn" data-act="closeAlert">تم</button>
+    </div>
+  </div>`;
+  document.body.appendChild(el);
+  if (!pr.mute) Sound.play(pr.adhan === 'full' ? 'adhanFull' : 'adhanShort');
+}
+function checkPrayer(){
+  const pr = S.settings.prayer;
+  if (!pr || !pr.on) return;
+  const t = prayerTimesFor(ymd(new Date()));
+  const now = Date.now();
+  const seen = prayerSeen();
+  for (const [k, label] of PRAYER_DEFS){
+    const at = t[k].at.getTime();
+    if (now >= at && now - at < 25 * 60000 && !seen[k]){
+      markPrayerSeen(k);
+      showPrayerAlert(label, t[k].mins);
+      notifySystem('حان وقت صلاة ' + label, fmtHM(t[k].mins) + (pr.city ? ' · ' + pr.city : ''));
+      return;
+    }
+  }
+}
+function tickPrayerCard(){
+  const el = document.getElementById('prayerNext');
+  if (!el) return;
+  const np = nextPrayerLabel();
+  el.textContent = np.label + ' ' + np.time + ' · ' + np.cd;
 }
 
 /* ---------- رسم ---------- */
@@ -612,6 +870,38 @@ document.addEventListener('click', (ev) => {
     return;
   }
   if (act === 'test'){ Sound.play(btn.dataset.name); return; }
+  if (act === 'adhanTest'){
+    if (btn.dataset.name === 'full') Sound.play('adhanFull'); else Sound.play('adhanShort');
+    return;
+  }
+  if (act === 'adhanPlay'){
+    const pr = S.settings.prayer || {};
+    if (pr.adhan === 'full') Sound.play('adhanFull'); else Sound.play('adhanShort');
+    return;
+  }
+  if (act === 'closeAlert'){ const a = document.querySelector('.palert'); if (a) a.remove(); return; }
+  if (act === 'prayerToggle'){ S.settings.prayer.on = !S.settings.prayer.on; save(); render(); return; }
+  if (act === 'prayerMute'){ S.settings.prayer.mute = !S.settings.prayer.mute; save(); render(); return; }
+  if (act === 'prayerNotify'){
+    if (S.settings.prayer.notify){ S.settings.prayer.notify = false; save(); render(); return; }
+    if (!('Notification' in window)){ toast('الجهاز/المتصفح ده مش بيدعم إشعارات النظام'); return; }
+    Notification.requestPermission().then(pm => {
+      if (pm === 'granted'){ S.settings.prayer.notify = true; save(); toast('الإشعارات اتفعّلت'); render(); }
+      else toast('الإذن مرفوض — الإشعار هيظهر جوه التطبيق بس');
+    }).catch(() => toast('مش عارف أطلب إذن الإشعارات'));
+    return;
+  }
+  if (act === 'useMyLocation'){
+    if (!navigator.geolocation){ toast('الجهاز مش بيدعم تحديد الموقع'); return; }
+    toast('بجيب موقعك…');
+    navigator.geolocation.getCurrentPosition(pos => {
+      S.settings.prayer.lat = Math.round(pos.coords.latitude * 10000) / 10000;
+      S.settings.prayer.lng = Math.round(pos.coords.longitude * 10000) / 10000;
+      S.settings.prayer.city = 'موقعي';
+      save(); render(); toast('اتحدّد موقعك');
+    }, () => toast('معرفتش آخد موقعك — اختاري المدينة'), { timeout: 12000, maximumAge: 600000 });
+    return;
+  }
   if (act === 'go'){ route = btn.dataset.route; render(); return; }
   if (act === 'pickkid'){
     kidId = kid; route = 'today'; viewDate = ymd(new Date());
@@ -731,6 +1021,12 @@ document.addEventListener('change', (ev) => {
   const el = ev.target.closest('[data-set]');
   if (!el) return;
   const key = el.dataset.set;
+  if (key === 'prayerCity'){
+    const c = CITIES.find(x => x[0] === el.value);
+    if (c){ S.settings.prayer.city = c[0]; S.settings.prayer.lat = c[1]; S.settings.prayer.lng = c[2]; save(); render(); }
+    return;
+  }
+  if (key === 'prayerAdhan'){ S.settings.prayer.adhan = el.value === 'full' ? 'full' : 'short'; save(); render(); return; }
   const val = parseNum(el.value);
   if (key === 'weekStart') S.settings.weekStart = parseInt(el.value, 10);
   else S.settings[key] = Math.max(0, val);
@@ -740,5 +1036,8 @@ document.addEventListener('change', (ev) => {
 /* ---------- تشغيل ---------- */
 render();
 if ('serviceWorker' in navigator){
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {}));
 }
+setInterval(checkPrayer, 25000);
+setInterval(tickPrayerCard, 30000);
+setTimeout(checkPrayer, 1500);
