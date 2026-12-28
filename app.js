@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.7';
+const VER = '2026.12.28.8';
 const KEY = 'stars-home-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
@@ -272,10 +272,15 @@ const Sound = {
   loadAdhanFull(){
     if (this.adhanFullTried) return Promise.resolve(this.adhanFullBuf);
     this.adhanFullTried = true;
-    return fetch('azan-full-v1.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
-      .then(b => new Promise((res, rej) => this.ctx.decodeAudioData(b, res, rej)))
-      .then(buf => { this.adhanFullBuf = buf; return buf; })
-      .catch(() => null);
+    const names = ['azan-full-16.mp3', 'azan-full-v1.mp3', 'azan-full.mp3'];
+    const tryNext = (i) => {
+      if (i >= names.length) return Promise.resolve(null);
+      return fetch(names[i]).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(b => new Promise((res, rej) => this.ctx.decodeAudioData(b, res, rej)))
+        .then(buf => { this.adhanFullBuf = buf; return buf; })
+        .catch(() => tryNext(i + 1));
+    };
+    return tryNext(0);
   },
   play(name){
     if (!S.settings.sound) return;
