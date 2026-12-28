@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.9';
+const VER = '2026.12.28.10';
 const KEY = 'stars-home-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
@@ -149,8 +149,11 @@ function prayerTimesFor(dateStr){
   return out;
 }
 function fmtHM(mins){
-  const h = Math.floor(mins / 60) % 24, m = mins % 60;
-  return ar(String(h).padStart(2, '0')) + ':' + ar(String(m).padStart(2, '0'));
+  const h24 = Math.floor(mins / 60) % 24, m = mins % 60;
+  const suffix = h24 < 12 ? 'ص' : 'م';
+  let h = h24 % 12;
+  if (h === 0) h = 12;
+  return ar(h) + ':' + ar(String(m).padStart(2, '0')) + ' ' + suffix;
 }
 function nextPrayer(){
   const now = Date.now();
