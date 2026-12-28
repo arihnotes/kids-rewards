@@ -1,10 +1,10 @@
 /* نجوم البيت — service worker
    الصفحة: الشبكة أولًا (علشان أي تحديث يوصل فورًا) والكاش لو مفيش نت.
    الملفات: من الكاش فورًا، والتحديث بيوصل لأن كل إصدار بيغيّر ?v= في index.html */
-const CACHE = 'stars-home-v13';
+const CACHE = 'stars-home-v14';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'icon.svg',
-  'audio.js?v=2026.12.28.12', 'app.js?v=2026.12.28.12'
+  'audio.js?v=2026.12.28.13', 'app.js?v=2026.12.28.13'
 ];
 
 self.addEventListener('install', (e) => {
