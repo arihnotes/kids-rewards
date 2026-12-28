@@ -207,6 +207,26 @@ input:focus,select:focus{outline:2px solid rgba(139,92,246,.65); outline-offset:
 .cell:active{transform:scale(.93)}
 .scrollx{overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px}
 
+/* ---------- prayer ---------- */
+.ptimes{display:grid; grid-template-columns:repeat(auto-fit,minmax(82px,1fr)); gap:8px}
+.ptime{display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 6px; border-radius:16px; background:var(--card2); border:1px solid var(--line)}
+.ptime .pi svg{width:20px;height:20px;stroke:var(--muted);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ptime .pn{font-size:12.5px;font-weight:700;color:var(--muted)}
+.ptime .pv{font-weight:800;font-size:15px}
+.ptime.next{background:linear-gradient(160deg,rgba(139,92,246,.3),var(--card2)); border-color:rgba(139,92,246,.8)}
+.ptime.next .pi svg{stroke:#fff}
+.ptime.next .pn{color:var(--text)}
+.pnext{margin-top:10px; font-size:13.5px; color:var(--muted); text-align:center; font-weight:700}
+.palert{position:fixed; inset:0; z-index:80; display:grid; place-items:center; background:rgba(4,8,20,.55); padding:20px}
+.palert .pbox{background:var(--card); border:1px solid var(--line); border-radius:26px; padding:24px 20px; max-width:380px; width:100%; text-align:center; box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.palert .ptitle{font-size:20px; font-weight:900}
+.palert .psub{color:var(--muted); margin-top:6px; font-size:14px}
+.val .plus{color:var(--gold)}
+.val .minus{color:#fb7185}
+body.light .task .val{color:#4b5573}
+body.light .val .plus{color:#8a5b00}
+body.light .val .minus{color:#b3243c}
+
 /* ---------- leaderboard ---------- */
 .rank{display:flex; flex-direction:column; gap:10px}
 .rrow{display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:20px; background:var(--card2); border:1px solid var(--line)}
