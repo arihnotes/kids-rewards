@@ -8,7 +8,6 @@ const APP_NAME = 'نجوم البيت';
 
 const VER = '2026.12.28.1';
 const KEY = 'stars-home-v1';
-const OLD_KEY = 'kids-rewards-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
 const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -71,30 +70,6 @@ function defaultState(){
     kids: [], tasks, log: {}
   };
 }
-function migrateOld(){
-  try {
-    const raw = localStorage.getItem(OLD_KEY);
-    if (!raw) return null;
-    const o = JSON.parse(raw);
-    const st = defaultState();
-    if (Array.isArray(o.kids) && o.kids.length){
-      st.kids = o.kids.map(k => ({ id: k.id || uid(), name: String(k.name || '').trim() || 'بدون اسم', sex: k.sex === 'f' ? 'f' : 'm', img: k.img || '' })).filter(k => k.name);
-    }
-    if (Array.isArray(o.tasks) && o.tasks.length){
-      const old = o.tasks.filter(t => t && t.name);
-      if (old.length) st.tasks = old.map(t => ({ id: t.id || uid(), name: t.name, icon: t.icon || 'star', days: [0,1,2,3,4,5,6] }));
-    }
-    if (o.log && typeof o.log === 'object') st.log = o.log;
-    if (o.settings){
-      const s = o.settings;
-      if (isFinite(+s.coin)) st.settings.coin = +s.coin;
-      if (isFinite(+s.gain)) st.settings.gain = +s.gain;
-      if (isFinite(+s.deduct)) st.settings.deduct = +s.deduct;
-      if (isFinite(+s.weekStart)) st.settings.weekStart = +s.weekStart;
-    }
-    return st.kids.length ? st : null;
-  } catch(e){ return null; }
-}
 function load(){
   try {
     const raw = localStorage.getItem(KEY);
@@ -107,8 +82,7 @@ function load(){
       return s;
     }
   } catch(e){}
-  const old = migrateOld();
-  const st = old || defaultState();
+  const st = defaultState();
   save(st);
   return st;
 }
