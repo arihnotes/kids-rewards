@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.24';
+const VER = '2026.12.28.26';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -185,14 +185,17 @@ function nextPrayerLabel(){
 function defaultState(){
   const tasks = [
     ['صلاة الفجر','moon'],['صلاة الظهر','sun'],['صلاة العصر','sunset'],['صلاة المغرب','sunset'],['صلاة العشاء','moon'],
-    ['مذاكرة','pencil'],['الاستحمام','drop'],['قراءة قرآن','open'],['حفظ قرآن','book'],['ترتيب المكان','broom'],['تنظيف','spark']
+    ['مذاكرة','pencil'],['الاستحمام','drop'],['قراءة قرآن','open'],['حفظ قرآن','book'],['التنظيف وترتيب المكان','broom']
   ].map(([name, icon]) => ({ id: uid(), name, icon, days: [0,1,2,3,4,5,6] }));
   return {
     v: 1,
     settings: {
       coin: 0.5, gain: 1, deduct: 1, weekStart: 6, sound: true, theme: 'dark',
-      prayer: { on: true, notify: false, city: 'أسيوط', lat: 27.1809, lng: 31.1837, tz: 'Africa/Cairo' }
+      prayer: { on: true, notify: false, city: 'أسيوط', lat: 27.1809, lng: 31.1837, tz: 'Africa/Cairo' },
+      /* عقاب الصلاة: جاهز ومتوقف لحد ما الأرقام النهائية توصل — مش مربوط بحساب الكوينز */
+      prayerPenalty: { on: false, amount: 0, mode: 'day' }
     },
+    security: { pin: null },
     kids: [], tasks, log: {}, trash: []
   };
 }
@@ -218,9 +221,54 @@ function save(s){
   catch(e){ console.warn('[save] localStorage فشل:', e && e.name, e && e.message); toast('مساحة التخزين اتملّت — امسحي صورة كبيرة'); return false; }
 }
 
+function migrateTasks(){
+  const nm = (x) => (x || '').trim();
+  const a = S.tasks.find(t => nm(t.name) === 'ترتيب المكان');
+  const b = S.tasks.find(t => nm(t.name) === 'تنظيف');
+  if (!a && !b) return;
+  const keep = a || b;
+  const drop = (a && b) ? b : null;
+  keep.name = 'التنظيف وترتيب المكان';
+  if (!keep.icon || keep.icon === 'spark') keep.icon = 'broom';
+  if (drop){
+    keep.days = Array.from(new Set([...(keep.days || []), ...(drop.days || [])])).sort((x, y) => x - y);
+    Object.keys(S.log || {}).forEach(d => {
+      const day = S.log[d];
+      if (!day) return;
+      Object.keys(day).forEach(kid => {
+        const t = day[kid];
+        if (!t) return;
+        if (t[drop.id] !== undefined){
+          const v1 = t[keep.id];
+          const v2 = t[drop.id];
+          let v = v1;
+          if (v1 === undefined) v = v2;
+          else if (v2 === 1) v = 1;
+          else if (v2 === -1 && v1 !== 1) v = -1;
+          t[keep.id] = v;
+          delete t[drop.id];
+        }
+      });
+    });
+    S.tasks = S.tasks.filter(t => t.id !== drop.id);
+  }
+  save();
+  console.log('[migrate] دمج التنظيف وترتيب المكان');
+}
+
+/* ---------- عقاب الصلاة (متوقف لحد ما الأرقام تتحدد) ---------- */
+function prayerPenaltyOn(){ return !!(S.settings.prayerPenalty && S.settings.prayerPenalty.on); }
+function prayerPenaltyCoins(kid, dateStr){
+  if (!prayerPenaltyOn()) return 0;
+  /* TODO: لما الأرقام توصل — خصم amount لو الصلوات الخمس مش مسجلة (mode: day / 3days / week) */
+  return 0;
+}
+
 let S = load();
 if (!Array.isArray(S.trash)) S.trash = [];
+if (!S.security) S.security = { pin: null };
 purgeTrash();
+migrateTasks();
 let route = S.kids.length ? 'pick' : 'setup';
 let kidId = null;
 let viewDate = ymd(new Date());
@@ -738,6 +786,23 @@ function viewSettings(){
   return `
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
     <div class="panel">
+      <h3><span class="dot"></span>قفل التطبيق (PIN)</h3>
+      ${pinSet() ? `
+        <div class="note" style="margin-top:0">القفل شغال — التطبيق بيطلب الرقم عند كل فتح.</div>
+        <div class="field"><label>الرقم الحالي</label><input type="password" inputmode="numeric" maxlength="4" id="pinold" class="pinin" autocomplete="off" /></div>
+        <div class="field"><label>الرقم الجديد (٤ أرقام)</label><input type="password" inputmode="numeric" maxlength="4" id="pinnew" class="pinin" autocomplete="off" /></div>
+        <div class="field"><label>تأكيد الرقم الجديد</label><input type="password" inputmode="numeric" maxlength="4" id="pinnew2" class="pinin" autocomplete="off" /></div>
+        <div class="row"><button class="btn primary" data-act="pinChange">تغيير الرقم</button><button class="btn danger" data-act="pinRemove">شيل القفل</button></div>
+      ` : `
+        <div class="note" style="margin-top:0">مفيش قفل دلوقتي. حطي رقم من ٤ أرقام وهيتطلب عند كل فتح للتطبيق.</div>
+        <div class="field"><label>الرقم السري (٤ أرقام)</label><input type="password" inputmode="numeric" maxlength="4" id="pinnew" class="pinin" autocomplete="off" /></div>
+        <div class="field"><label>تأكيد الرقم</label><input type="password" inputmode="numeric" maxlength="4" id="pinnew2" class="pinin" autocomplete="off" /></div>
+        <div class="row"><button class="btn primary" data-act="pinSave">حفظ الرقم</button></div>
+      `}
+      <div class="note">الرقم بيتخزن مشفّر (PBKDF2-SHA256 مع ملح) — مش نص صريح. مفيش طريقة تتخطى القفل، والاسترجاع الوحيد لو نُسي هو ملف نسخة احتياطية.</div>
+    </div>
+
+    <div class="panel">
       <h3><span class="dot"></span>المحذوفات (آخر ٣٠ يوم)</h3>
       ${(S.trash || []).length ? (S.trash || []).map((t, i) => `<div class="krow">
         ${avatarHtml(t.kid, 'sm')}
@@ -997,6 +1062,114 @@ function openDeleteConfirm(id){
   document.body.appendChild(box);
 }
 
+/* ---------- قفل التطبيق (PIN) ---------- */
+const PIN_ITER = 120000;
+let unlocked = false;
+let hiddenAt = 0;
+let pinFails = 0;
+let pinCooldownUntil = 0;
+function pinSet(){ return !!(S.security && S.security.hash); }
+function b64(buf){ return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))); }
+async function pinHash(pin, saltB64, iter){
+  const enc = new TextEncoder();
+  const salt = Uint8Array.from(atob(saltB64), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: iter || PIN_ITER, hash: 'SHA-256' }, key, 256);
+  return b64(bits);
+}
+async function setPinCode(pin){
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const saltB64 = b64(salt);
+  const hash = await pinHash(pin, saltB64, PIN_ITER);
+  S.security = { v: 1, salt: saltB64, hash, iter: PIN_ITER, setAt: new Date().toISOString() };
+  save();
+}
+async function checkPinCode(pin){
+  if (!pinSet()) return true;
+  try { return (await pinHash(pin, S.security.salt, S.security.iter || PIN_ITER)) === S.security.hash; }
+  catch(e){ console.warn('[pin] فشل التحقق:', e && e.message); return false; }
+}
+function pinDotsHtml(){
+  return '<div class="pindots">' + [0,1,2,3].map(() => '<i></i>').join('') + '</div>';
+}
+function showLock(){
+  const old = document.getElementById('lockscreen');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'lockscreen';
+  box.className = 'lock';
+  box.innerHTML = `<div class="lockcard">
+    <div class="locklogo">${LOGO}</div>
+    <h2>${esc(APP_NAME)}</h2>
+    <p id="lockmsg">اكتبي الرقم السري</p>
+    ${pinDotsHtml()}
+    <div class="keypad" id="keypad">
+      ${['1','2','3','4','5','6','7','8','9'].map(d => `<button class="key" data-pin="${d}">${ar(d)}</button>`).join('')}
+      <button class="key ghost" data-pin="del">⌫</button>
+      <button class="key" data-pin="0">${ar('0')}</button>
+      <button class="key ghost" data-pin="forgot" style="font-size:12px">نسيت؟</button>
+    </div>
+  </div>`;
+  document.body.appendChild(box);
+  document.getElementById('app').style.visibility = 'hidden';
+}
+function hideLock(){
+  const box = document.getElementById('lockscreen');
+  if (box) box.remove();
+  document.getElementById('app').style.visibility = '';
+}
+let pinBuffer = '';
+async function pinPress(key){
+  if (key === 'forgot'){ openPinForgot(); return; }
+  if (Date.now() < pinCooldownUntil){
+    const left = Math.ceil((pinCooldownUntil - Date.now()) / 1000);
+    const m = document.getElementById('lockmsg');
+    if (m) m.textContent = 'استني ' + ar(left) + ' ثانية وحاولي تاني';
+    return;
+  }
+  if (key === 'del'){ pinBuffer = pinBuffer.slice(0, -1); }
+  else if (pinBuffer.length < 4){ pinBuffer += key; }
+  const dots = document.querySelectorAll('#lockscreen .pindots i');
+  dots.forEach((d, i) => d.classList.toggle('on', i < pinBuffer.length));
+  if (pinBuffer.length === 4){
+    const ok = await checkPinCode(pinBuffer);
+    if (ok){
+      unlocked = true; pinFails = 0; pinBuffer = ''; hideLock(); render();
+      return;
+    }
+    pinFails++;
+    pinBuffer = '';
+    dots.forEach(d => d.classList.remove('on'));
+    const card = document.querySelector('#lockscreen .lockcard');
+    if (card){ card.classList.add('shake'); setTimeout(() => card.classList.remove('shake'), 500); }
+    const m = document.getElementById('lockmsg');
+    if (pinFails >= 5){
+      pinCooldownUntil = Date.now() + 30000;
+      pinFails = 0;
+      if (m) m.textContent = 'محاولات كتير — استني ٣٠ ثانية';
+    } else if (m){ m.textContent = 'الرقم غلط — جرّبي تاني'; }
+  }
+}
+function openPinForgot(){
+  const old = document.getElementById('resetcfm');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'resetcfm';
+  box.className = 'cfm';
+  box.innerHTML = `<div class="cfmcard" role="dialog" aria-modal="true">
+    <h3>نسيتي الرقم السري؟</h3>
+    <p>مفيش باب خلفي في التطبيق. الطريقة الوحيدة للرجوع لبياناتك هي ملف نسخة احتياطية كنتي نزّلتيه من «تنزيل نسخة من البيانات».</p>
+    <p style="margin-top:8px">لو معندكيش نسخة، مفيش طريقة لفتح البيانات — ينفع بس تمسحيها وتبدأي من جديد.</p>
+    <div class="row" style="margin-top:14px">
+      <label class="btn primary" for="importfile" data-act="importPick">استرجاع من ملف نسخة</label>
+      <button class="btn" data-act="pinWipeAsk">مسح البيانات والبدء من جديد</button>
+      <button class="btn" data-act="resetCancel">إلغاء</button>
+    </div>
+  </div>`;
+  document.body.appendChild(box);
+}
+
 /* ---------- نسخة احتياطية + عدّادات ---------- */
 const BACKUP_KEY = 'stars-home-backup-v1';
 function backupAll(){
@@ -1068,7 +1241,8 @@ function applyImported(obj){
   if (!S.log || typeof S.log !== 'object') S.log = {};
   save();
   toast('اترجع النسخة — ' + ar((S.kids || []).length) + ' أسماء');
-  render();
+  if (pinSet()){ unlocked = false; pinBuffer = ''; showLock(); }
+  else { unlocked = true; hideLock(); render(); }
   return true;
 }
 function restoreLastBackup(){
@@ -1076,9 +1250,11 @@ function restoreLastBackup(){
   if (!b || !b.state){ toast('مفيش نسخة احتياطية محفوظة'); return; }
   backupAll();
   S = b.state;
+  if (!S.security) S.security = { pin: null };
   save();
   toast('اترجع آخر نسخة (' + fmtWhen(b.at) + ')');
-  render();
+  if (pinSet()){ unlocked = false; pinBuffer = ''; showLock(); }
+  else { unlocked = true; hideLock(); render(); }
 }
 
 /* ---------- تأكيد تصفير التقدم ---------- */
@@ -1273,6 +1449,20 @@ function warmAdhanOnce(){
 document.addEventListener('click', () => warmAdhanOnce(), { once: true });
 
 document.addEventListener('click', (ev) => {
+  const k = ev.target.closest('[data-pin]');
+  if (!k) return;
+  ev.preventDefault();
+  pinPress(k.dataset.pin);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden){ hiddenAt = Date.now(); return; }
+  if (pinSet() && unlocked && hiddenAt && (Date.now() - hiddenAt) > 60000){
+    unlocked = false;
+    showLock();
+  }
+});
+
+document.addEventListener('click', (ev) => {
   const btn = ev.target.closest('[data-act]');
   if (!btn) return;
   const act = btn.dataset.act;
@@ -1346,6 +1536,70 @@ document.addEventListener('click', (ev) => {
     save(); render();
     const inp2 = document.getElementById('newname'); if (inp2) inp2.focus();
     toast('اتزاد ' + name);
+    return;
+  }
+  if (act === 'pinSave'){
+    const a = document.getElementById('pinnew');
+    const b = document.getElementById('pinnew2');
+    const p1 = (a && a.value || '').trim();
+    const p2 = (b && b.value || '').trim();
+    if (!/^[0-9]{4}$/.test(p1)){ toast('الرقم لازم ٤ أرقام'); return; }
+    if (p1 !== p2){ toast('الرقمين مش زي بعض'); return; }
+    setPinCode(p1).then(() => { unlocked = true; hideLock(); toast('اتقفل التطبيق بالرقم'); render(); });
+    return;
+  }
+  if (act === 'pinChange'){
+    const o = document.getElementById('pinold');
+    const a = document.getElementById('pinnew');
+    const b = document.getElementById('pinnew2');
+    const oldp = (o && o.value || '').trim();
+    const p1 = (a && a.value || '').trim();
+    const p2 = (b && b.value || '').trim();
+    if (!/^[0-9]{4}$/.test(p1)){ toast('الرقم الجديد لازم ٤ أرقام'); return; }
+    if (p1 !== p2){ toast('الرقمين الجداد مش زي بعض'); return; }
+    checkPinCode(oldp).then(ok => {
+      if (!ok){ toast('الرقم الحالي غلط'); return; }
+      setPinCode(p1).then(() => { toast('اتغيّر الرقم السري'); render(); });
+    });
+    return;
+  }
+  if (act === 'pinRemove'){
+    const o = document.getElementById('pinold');
+    const oldp = (o && o.value || '').trim();
+    checkPinCode(oldp).then(ok => {
+      if (!ok){ toast('اكتبي الرقم الحالي الأول'); return; }
+      S.security = { pin: null };
+      save(); unlocked = true; hideLock();
+      toast('اتشال القفل');
+      render();
+    });
+    return;
+  }
+  if (act === 'pinWipeAsk'){
+    const old = document.getElementById('resetcfm'); if (old) old.remove();
+    const box = document.createElement('div');
+    box.id = 'resetcfm'; box.className = 'cfm';
+    box.innerHTML = `<div class="cfmcard" role="dialog" aria-modal="true">
+      <h3>مسح كل البيانات والبدء من جديد — متأكد؟</h3>
+      <p style="color:var(--bad);font-weight:800">كل الأسماء والصور والمهام والكوينز هتتمسح نهائيًا.</p>
+      <p style="margin-top:8px">اكتبي كلمة <b>امسح</b> عشان تتأكدي:</p>
+      <input type="text" id="wipeword2" placeholder="امسح" style="width:100%;margin-top:8px;padding:11px 14px;border-radius:13px;border:1px solid var(--line);background:var(--card2);font-weight:800" />
+      <div class="row" style="margin-top:14px">
+        <button class="btn danger" data-act="pinWipeDo">أيوة، امسح كل حاجة</button>
+        <button class="btn" data-act="resetCancel">إلغاء</button>
+      </div>
+    </div>`;
+    document.body.appendChild(box);
+    return;
+  }
+  if (act === 'pinWipeDo'){
+    const w = document.getElementById('wipeword2');
+    if (!w || w.value.trim() !== 'امسح'){ toast('اكتبي كلمة «امسح» الأول'); return; }
+    const box = document.getElementById('resetcfm'); if (box) box.remove();
+    S = defaultState(); kidId = null; route = 'setup';
+    unlocked = true; pinBuffer = '';
+    save(); hideLock(); render();
+    toast('اتمسح كل حاجة — ابدأي من جديد');
     return;
   }
   if (act === 'restoreAsk'){ openRestoreConfirm('backup'); return; }
@@ -1521,7 +1775,7 @@ document.addEventListener('change', (ev) => {
 });
 
 /* ---------- تشغيل ---------- */
-render();
+if (pinSet()) showLock(); else render();
 if ('serviceWorker' in navigator){
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').then(reg => {
