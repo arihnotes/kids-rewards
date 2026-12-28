@@ -294,12 +294,26 @@ body.light .val .minus{color:#b3243c}
   .face svg{width:30px;height:30px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.avatarwrap{position:relative;border:0;background:transparent;padding:0;cursor:pointer;display:inline-grid;place-items:center}
+.cambadge{position:absolute;inset-inline-end:-5px;bottom:-5px;width:24px;height:24px;border-radius:50%;background:var(--accent);display:grid;place-items:center;border:2px solid var(--card);box-shadow:0 4px 10px rgba(0,0,0,.35)}
+.cambadge svg{width:13px;height:13px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cardphoto{position:relative;border:0;background:transparent;padding:0;cursor:pointer;display:grid;place-items:center}
+.cambadge.big{width:32px;height:32px}
+.cambadge.big svg{width:17px;height:17px}
+.krowbtns{display:flex;gap:8px;width:100%;flex-wrap:wrap;margin-top:6px}
+.photobtn{display:inline-flex;align-items:center;gap:9px;padding:12px 20px;border-radius:14px;border:1.6px solid var(--accent);background:rgba(139,92,246,.16);color:var(--text);font-weight:800;font-size:15px;cursor:pointer;font-family:inherit}
+.photobtn:hover{background:rgba(139,92,246,.3)}
+.photobtn .pico{display:inline-grid;place-items:center}
+.photobtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.kidcard{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer}
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
 <div id="toast"><div class="t" id="toastmsg"></div></div>
-<script src="audio.js?v=2026.12.28.14"></script>
-<script src="app.js?v=2026.12.28.14"></script>
+<script src="audio.js?v=2026.12.28.15"></script>
+<script src="app.js?v=2026.12.28.15"></script>
 </body>
 </html>
