@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.19';
+const VER = '2026.12.28.21';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -193,7 +193,7 @@ function defaultState(){
       coin: 0.5, gain: 1, deduct: 1, weekStart: 6, sound: true, theme: 'dark',
       prayer: { on: true, notify: false, city: 'أسيوط', lat: 27.1809, lng: 31.1837, tz: 'Africa/Cairo' }
     },
-    kids: [], tasks, log: {}
+    kids: [], tasks, log: {}, trash: []
   };
 }
 function load(){
@@ -219,6 +219,8 @@ function save(s){
 }
 
 let S = load();
+if (!Array.isArray(S.trash)) S.trash = [];
+purgeTrash();
 let route = S.kids.length ? 'pick' : 'setup';
 let kidId = null;
 let viewDate = ymd(new Date());
@@ -453,7 +455,7 @@ function viewSetup(){
           <input type="text" class="kn" data-act="rename" data-kid="${k.id}" value="${esc(k.name)}" placeholder="اسم الولد" style="background:transparent;border:0;font-weight:800;font-size:17px;padding:6px 4px" />
           <button class="btn sm" data-act="sex" data-kid="${k.id}">${k.sex === 'f' ? 'بنت' : 'ولد'}</button>
           <button class="btn sm ghost" data-act="resetKid" data-kid="${k.id}" title="تصفير تقدم الولد ده">تصفير</button>
-          <button class="btn sm danger" data-act="delkid" data-kid="${k.id}">مسح</button>
+          <button class="delico" data-act="delkid" data-kid="${k.id}" title="مسح الاسم" aria-label="مسح الاسم"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M6.5 7l.8 12.1A2 2 0 0 0 9.3 21h5.4a2 2 0 0 0 2-1.9L17.5 7M10 11v6M14 11v6"/></svg></button>
           <div class="krowbtns">
             <label class="photobtn" for="photopick" data-act="photolabel" data-kid="${k.id}"><span class="pico"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>${k.img ? 'تغيير الصورة' : 'صورة'}</label>
             ${k.img ? `<button class="btn sm ghost" data-act="delphoto" data-kid="${k.id}">شيل الصورة</button>` : ''}
@@ -477,6 +479,10 @@ function viewSetup(){
       ${S.kids.length ? `<button class="btn primary" data-act="finishSetup">خلصت — يلا نبدأ</button>` : ''}
       ${!first ? `<button class="btn" data-act="go" data-route="pick">رجوع</button>` : ''}
     </div>
+    ${lastBackup() ? `<div class="row" style="margin-top:10px">
+      <button class="btn" data-act="restoreAsk">استرجاع آخر نسخة (${fmtWhen(lastBackup().at)})</button>
+      <label class="btn" for="importfile" data-act="importAsk">استرجاع من ملف</label>
+    </div>` : ''}
   </div>`;
 }
 
@@ -716,12 +722,29 @@ function viewSettings(){
   return `
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
     <div class="panel">
+      <h3><span class="dot"></span>المحذوفات (آخر ٣٠ يوم)</h3>
+      ${(S.trash || []).length ? (S.trash || []).map((t, i) => `<div class="krow">
+        ${avatarHtml(t.kid, 'sm')}
+        <div class="kn">${esc(t.kid.name)}<div class="note" style="margin:0">اتمسح ${fmtWhen(t.at)}</div></div>
+        <button class="btn sm primary" data-act="restoreTrash" data-i="${i}">رجّع</button>
+      </div>`).join('') : '<div class="note" style="margin-top:0">مفيش أسماء محذوفة.</div>'}
+    </div>
+
+    <div class="panel">
       <h3><span class="dot"></span>تصفير التقدم</h3>
       <div class="note" style="margin-top:0">بيمسح كل العلامات (أنجز / لم ينجز / مفيش النهاردة) وكل الكوينز والسجل — والأسماء والصور والمهام والإعدادات والدرجات بتفضل زي ما هي.</div>
       <div class="row" style="margin-top:12px">
         <button class="btn danger" data-act="resetAll">تصفير التقدم لكل الأولاد</button>
       </div>
       <div class="note">للتصفير لولد واحد: من «الأولاد» ← زرار «تصفير» جنب اسمه.</div>
+      <div style="height:1px;background:var(--line);margin:16px 0"></div>
+      <h3 style="font-size:15px"><span class="dot"></span>نسخة احتياطية</h3>
+      <div class="note" style="margin-top:0">${lastBackup() ? 'آخر نسخة محفوظة: ' + fmtWhen(lastBackup().at) : 'لسه مفيش نسخة محفوظة — أول تصفير أو مسح هيعمل نسخة تلقائي.'}</div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" data-act="restoreAsk" ${lastBackup() ? '' : 'disabled'}>استرجاع آخر نسخة</button>
+        <button class="btn" data-act="exportData">تنزيل نسخة من البيانات</button>
+        <label class="btn" for="importfile" data-act="importAsk">استرجاع من ملف</label>
+      </div>
     </div>
 
     <div class="panel">
@@ -781,6 +804,13 @@ function viewSettings(){
       <div class="note">مواقيت الصلاة: حساب فلكي على الجهاز، طريقة الهيئة المصرية العامة للمساحة، توقيت Africa/Cairo. النتيجة تقريبية ±دقيقتين.</div>
       <div class="note">تسجيل الأذان: Adhan wiki.oga — Jarih — CC BY-SA 3.0 · Azan.ogg — Andrewler — CC BY-SA 4.0 — عبر ويكيميديا كومنز</div>
       <div class="note">الإصدار ${ar(VER)}</div>
+      <div style="height:1px;background:var(--line);margin:16px 0"></div>
+      <h3 style="font-size:15px;color:var(--bad)"><span class="dot" style="background:var(--bad)"></span>منطقة خطرة — مسح نهائي</h3>
+      <div class="note" style="margin-top:0">بيمسح كل حاجة: الأسماء والصور والمهام والكوينز. مش بيتمسح تلقائي أبدًا، ولازم تكتبي كلمة «امسح» بنفسك. وقبل المسح بيتم حفظ نسخة احتياطية.</div>
+      <div class="row" style="margin-top:10px">
+        <input type="text" id="wipeword" placeholder="اكتبي: امسح" style="flex:1;min-width:140px;padding:11px 14px;border-radius:13px;border:1px solid var(--line);background:var(--card2);font-weight:800" />
+        <button class="btn danger" data-act="wipeAsk">مسح نهائي</button>
+      </div>
     </div>
 
     <div class="panel">
@@ -792,7 +822,6 @@ function viewSettings(){
       <div class="field"><label>تجربة الأصوات</label>
         <div class="row"><button class="btn sm" data-act="test" data-name="right">صح</button><button class="btn sm" data-act="test" data-name="wrong">غلط</button><button class="btn sm" data-act="test" data-name="done">خلّصت</button></div></div>
       <div class="note">البيانات محفوظة على الجهاز. لو مسحت بيانات المتصفح هتتمسح معاها.</div>
-      <div class="row" style="margin-top:12px"><button class="btn danger" data-act="reset">تصفير كل البيانات</button></div>
     </div>
   </div>`;
 }
@@ -879,6 +908,162 @@ function render(){
   }
 }
 
+/* ---------- سلة المحذوفات ---------- */
+function purgeTrash(){
+  const cut = Date.now() - 30 * 86400000;
+  const before = (S.trash || []).length;
+  S.trash = (S.trash || []).filter(t => t && t.kid && t.at && new Date(t.at).getTime() > cut).slice(0, 20);
+  if (S.trash.length !== before) save();
+}
+function deleteKid(id){
+  const k = kidById(id);
+  if (!k) return false;
+  backupAll();
+  const log = {};
+  Object.keys(S.log || {}).forEach(d => {
+    if (S.log[d] && S.log[d][id]){
+      log[d] = S.log[d][id];
+      delete S.log[d][id];
+      if (!Object.keys(S.log[d]).length) delete S.log[d];
+    }
+  });
+  S.trash = (S.trash || []).filter(t => t && t.kid).slice(0, 20);
+  S.trash.unshift({ kid: k, log, at: new Date().toISOString() });
+  S.kids = S.kids.filter(x => x.id !== id);
+  if (kidId === id){ kidId = null; route = S.kids.length ? 'pick' : 'setup'; }
+  save(); render();
+  console.log('[trash] اتمسح:', k.name, '— موجود في المحذوفات');
+  return true;
+}
+function restoreTrash(idx){
+  const t = (S.trash || [])[idx];
+  if (!t) return;
+  S.trash.splice(idx, 1);
+  if (!S.kids.some(x => x.id === t.kid.id)) S.kids.push(t.kid);
+  Object.keys(t.log || {}).forEach(d => {
+    S.log[d] = S.log[d] || {};
+    S.log[d][t.kid.id] = t.log[d];
+  });
+  save(); render();
+  toast('رجّعنا ' + t.kid.name);
+}
+function showUndo(text, fn){
+  const old = document.getElementById('undobar');
+  if (old) old.remove();
+  const bar = document.createElement('div');
+  bar.id = 'undobar';
+  bar.className = 'undobar';
+  bar.innerHTML = `<span>${esc(text)}</span><button class="btn sm primary" id="undobtn">تراجع</button>`;
+  document.body.appendChild(bar);
+  const close = () => { const b = document.getElementById('undobar'); if (b) b.remove(); };
+  bar.querySelector('#undobtn').addEventListener('click', () => { close(); fn(); });
+  setTimeout(close, 9000);
+}
+function openDeleteConfirm(id){
+  const k = kidById(id);
+  if (!k) return;
+  const old = document.getElementById('resetcfm');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'resetcfm';
+  box.className = 'cfm';
+  box.innerHTML = `<div class="cfmcard" role="dialog" aria-modal="true">
+    <h3>هيتمسح ${esc(k.name)} وكل تقدمه — متأكد؟</h3>
+    <p>الاسم والصورة وكل العلامات والكوينز بتاعته هيتشالوا. هيفضل في «المحذوفات» ٣٠ يوم وتقدري ترجّعه.</p>
+    <p style="margin-top:10px">اكتبي اسم الولد عشان تتأكدي: <b>${esc(k.name)}</b></p>
+    <input type="text" id="delword" placeholder="${esc(k.name)}" style="width:100%;margin-top:8px;padding:11px 14px;border-radius:13px;border:1px solid var(--line);background:var(--card2);font-weight:800" />
+    <div class="row" style="margin-top:14px">
+      <button class="btn danger" data-act="deleteDo" data-kid="${k.id}">أيوة، امسح ${esc(k.name)}</button>
+      <button class="btn" data-act="resetCancel">إلغاء</button>
+    </div>
+  </div>`;
+  document.body.appendChild(box);
+}
+
+/* ---------- نسخة احتياطية + عدّادات ---------- */
+const BACKUP_KEY = 'stars-home-backup-v1';
+function backupAll(){
+  try {
+    const raw = localStorage.getItem(BACKUP_KEY);
+    let arr = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(arr)) arr = [];
+    arr.unshift({ at: new Date().toISOString(), state: JSON.parse(JSON.stringify(S)) });
+    arr = arr.slice(0, 5);
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(arr));
+    return true;
+  } catch(e){ console.warn('[backup] فشل الحفظ:', e && e.name, e && e.message); return false; }
+}
+function lastBackup(){
+  try {
+    const arr = JSON.parse(localStorage.getItem(BACKUP_KEY) || '[]');
+    return Array.isArray(arr) && arr.length ? arr[0] : null;
+  } catch(e){ return null; }
+}
+function countMarks(kidIdFilter){
+  let n = 0, coins = 0;
+  Object.keys(S.log || {}).forEach(d => {
+    const day = S.log[d] || {};
+    Object.keys(day).forEach(kid => {
+      if (kidIdFilter && kid !== kidIdFilter) return;
+      const tasks = day[kid] || {};
+      Object.keys(tasks).forEach(t => {
+        const v = tasks[t];
+        if (v === 1 || v === -1 || v === 2) n++;
+        if (v === 1) coins += S.settings.gain;
+        if (v === -1) coins -= S.settings.deduct;
+      });
+    });
+  });
+  return { marks: n, coins: coins, kids: S.kids.length };
+}
+function fmtWhen(iso){
+  try {
+    const d = new Date(iso);
+    const pad = (x) => String(x).padStart(2, '0');
+    return ar(d.getDate()) + ' ' + MONTHS[d.getMonth()] + ' · ' + ar(d.getHours()) + ':' + ar(pad(d.getMinutes()));
+  } catch(e){ return ''; }
+}
+function doExport(){
+  try {
+    const data = JSON.stringify(S, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const d = new Date();
+    const pad = (x) => String(x).padStart(2, '0');
+    a.href = url;
+    a.download = 'نجوم-البيت-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast('اتنزل ملف النسخة على الجهاز');
+  } catch(e){ console.warn('[export] فشل:', e && e.message); toast('مش قادر أعمل الملف — جرّبي تاني'); }
+}
+function applyImported(obj){
+  if (!obj || typeof obj !== 'object' || !Array.isArray(obj.kids) || typeof obj.log !== 'object'){
+    toast('الملف ده مش نسخة صحيحة من نجوم البيت'); return false;
+  }
+  backupAll();
+  const base = defaultState();
+  S = Object.assign(base, obj);
+  S.settings = Object.assign(defaultState().settings, obj.settings || {});
+  if (!Array.isArray(S.kids)) S.kids = [];
+  if (!Array.isArray(S.tasks)) S.tasks = [];
+  if (!S.log || typeof S.log !== 'object') S.log = {};
+  save();
+  toast('اترجع النسخة — ' + ar((S.kids || []).length) + ' أسماء');
+  render();
+  return true;
+}
+function restoreLastBackup(){
+  const b = lastBackup();
+  if (!b || !b.state){ toast('مفيش نسخة احتياطية محفوظة'); return; }
+  backupAll();
+  S = b.state;
+  save();
+  toast('اترجع آخر نسخة (' + fmtWhen(b.at) + ')');
+  render();
+}
+
 /* ---------- تأكيد تصفير التقدم ---------- */
 function resetProgress(kidIdToReset){
   if (kidIdToReset){
@@ -893,6 +1078,7 @@ function resetProgress(kidIdToReset){
 }
 function openResetConfirm(kidIdToReset){
   const k = kidIdToReset ? kidById(kidIdToReset) : null;
+  const c = countMarks(kidIdToReset || null);
   const old = document.getElementById('resetcfm');
   if (old) old.remove();
   const box = document.createElement('div');
@@ -900,13 +1086,43 @@ function openResetConfirm(kidIdToReset){
   box.className = 'cfm';
   box.innerHTML = `<div class="cfmcard" role="dialog" aria-modal="true">
     <h3>${k ? 'هيتمسح كل تقدم ' + esc(k.name) + ' — متأكد؟' : 'هيتمسح كل التقدم — متأكد؟'}</h3>
-    <p>العلامات والكوينز هيرجعوا صفر. الأسماء والصور والمهام والدرجات والإعدادات مش هتتمسح.</p>
+    <p style="color:var(--bad);font-weight:800">هيتمسح: ${ar(c.marks)} علامة · ${ar(c.coins)} كوين${k ? '' : ' · ' + ar(c.kids) + ' أسماء هتفضل موجودة'}</p>
+    <p>الأسماء والصور والمهام والدرجات والإعدادات مش هتتمسح. وقبل المسح بيتم حفظ نسخة احتياطية تلقائيًا، وتقدري ترجّعها من «استرجاع آخر نسخة».</p>
     <div class="row" style="margin-top:14px">
       <button class="btn danger" data-act="resetConfirm" data-kid="${kidIdToReset || ''}">أيوة، امسح</button>
       <button class="btn" data-act="resetCancel">إلغاء</button>
     </div>
   </div>`;
   document.body.appendChild(box);
+}
+function openRestoreConfirm(kind){
+  const b = lastBackup();
+  const old = document.getElementById('resetcfm');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'resetcfm';
+  box.className = 'cfm';
+  const info = b ? ('نسخة ' + fmtWhen(b.at) + ' · ' + ar(((b.state || {}).kids || []).length) + ' أسماء · ' + ar(countIn(b.state)) + ' علامة') : '';
+  box.innerHTML = `<div class="cfmcard" role="dialog" aria-modal="true">
+    <h3>${kind === 'import' ? 'استرجاع من ملف — متأكد؟' : 'استرجاع آخر نسخة — متأكد؟'}</h3>
+    <p>${info || 'الملف هيرجع البيانات اللي فيه بدل اللي موجودة دلوقتي.'}</p>
+    <p>الحالة الحالية بتتحفظ في النسخة الاحتياطية قبل الاسترجاع.</p>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" data-act="${kind === 'import' ? 'importPick' : 'restoreDo'}">أيوة، رجّع</button>
+      <button class="btn" data-act="resetCancel">إلغاء</button>
+    </div>
+  </div>`;
+  document.body.appendChild(box);
+}
+function countIn(st){
+  try {
+    let n = 0;
+    Object.keys((st || {}).log || {}).forEach(d => {
+      const day = st.log[d] || {};
+      Object.keys(day).forEach(k => { n += Object.keys(day[k] || {}).length; });
+    });
+    return n;
+  } catch(e){ return 0; }
 }
 
 /* ---------- أحداث ---------- */
@@ -1004,6 +1220,24 @@ function handlePhotoFile(f){
     }
   })();
 }
+const importInput = document.createElement('input');
+importInput.type = 'file'; importInput.accept = 'application/json,.json'; importInput.id = 'importfile';
+importInput.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden';
+document.body.appendChild(importInput);
+document.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (!el || el.id !== 'importfile') return;
+  const f = el.files && el.files[0];
+  el.value = '';
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try { applyImported(JSON.parse(rd.result)); }
+    catch(e){ console.warn('[import] الملف مش JSON:', e && e.message); toast('الملف مش مقروء — لازم يكون ملف النسخة اللي نزّلناه'); }
+  };
+  rd.onerror = () => toast('مش قادر أقرا الملف ده');
+  rd.readAsText(f);
+});
 /* تفويض على document: أي input للصور بيتعامل معاه من هنا، حتى لو الصفحة اترسمت من جديد */
 document.addEventListener('change', (ev) => {
   const el = ev.target;
@@ -1088,14 +1322,27 @@ document.addEventListener('click', (ev) => {
     toast('اتزاد ' + name);
     return;
   }
-  if (act === 'delkid'){
-    const k = kidById(kid);
-    if (!k) return;
-    if (!confirm('تمسح ' + k.name + '؟ كل الكوينز بتاعته هتتمسح معاه.')) return;
-    S.kids = S.kids.filter(x => x.id !== kid);
-    for (const d in S.log){ if (S.log[d]) delete S.log[d][kid]; }
-    if (kidId === kid){ kidId = null; route = S.kids.length ? 'pick' : 'setup'; }
-    save(); render(); return;
+  if (act === 'restoreAsk'){ openRestoreConfirm('backup'); return; }
+  if (act === 'restoreDo'){
+    const b = document.getElementById('resetcfm'); if (b) b.remove();
+    restoreLastBackup(); return;
+  }
+  if (act === 'exportData'){ doExport(); return; }
+  if (act === 'importAsk'){ openRestoreConfirm('import'); return; }
+  if (act === 'importPick'){ const b = document.getElementById('resetcfm'); if (b) b.remove(); const inp = document.getElementById('importfile'); if (inp) inp.click(); return; }
+  if (act === 'delkid'){ openDeleteConfirm(kid); return; }
+  if (act === 'deleteDo'){
+    const k = kidById(btn.dataset.kid);
+    const w = document.getElementById('delword');
+    if (!k) { const b0 = document.getElementById('resetcfm'); if (b0) b0.remove(); return; }
+    if (!w || w.value.trim() !== k.name.trim()){ toast('اكتبي الاسم زي ما هو بالظبط: ' + k.name); return; }
+    const b = document.getElementById('resetcfm'); if (b) b.remove();
+    if (deleteKid(k.id)) showUndo('اتمسح ' + k.name + ' — تقدري ترجّعه', () => restoreTrash(0));
+    return;
+  }
+  if (act === 'restoreTrash'){
+    restoreTrash(parseInt(btn.dataset.i, 10));
+    return;
   }
   if (act === 'sex'){
     const k = kidById(kid);
@@ -1109,6 +1356,7 @@ document.addEventListener('click', (ev) => {
   if (act === 'resetCancel'){ const b = document.getElementById('resetcfm'); if (b) b.remove(); return; }
   if (act === 'resetConfirm'){
     const b = document.getElementById('resetcfm'); if (b) b.remove();
+    backupAll();
     resetProgress(btn.dataset.kid || null);
     toast('اتصفّر التقدم — الكوينز رجعت صفر');
     render();
@@ -1168,14 +1416,39 @@ document.addEventListener('click', (ev) => {
   }
   if (act === 'deltask'){
     if (!confirm('تمسح المهمة دي من كل الأيام؟')) return;
+    backupAll();
     S.tasks = S.tasks.filter(x => x.id !== task);
     for (const d in S.log) for (const k in S.log[d]) delete S.log[d][k][task];
     save(); render(); return;
   }
-  if (act === 'reset'){
-    if (!confirm('هيتمسح كل حاجة: الأسماء والصور والمهام والكوينز. متأكد؟')) return;
+  if (act === 'wipeAsk'){
+    const w = document.getElementById('wipeword');
+    if (!w || w.value.trim() !== 'امسح'){ toast('لازم تكتبي كلمة «امسح» في الخانة الأول'); return; }
+    const c = countMarks(null);
+    const old = document.getElementById('resetcfm');
+    if (old) old.remove();
+    const box = document.createElement('div');
+    box.id = 'resetcfm';
+    box.className = 'cfm';
+    box.innerHTML = `<div class="cfmcard" role="dialog" aria-modal="true">
+      <h3>مسح نهائي لكل حاجة — متأكد؟</h3>
+      <p style="color:var(--bad);font-weight:800">هيتمسح: ${ar(c.kids)} أسماء · ${ar(c.marks)} علامة · ${ar(c.coins)} كوين</p>
+      <p>الأسماء والصور والمهام هتتمسح. قبل المسح بنحفظ نسخة احتياطية، وتقدري ترجّعها من «استرجاع آخر نسخة».</p>
+      <div class="row" style="margin-top:14px">
+        <button class="btn danger" data-act="wipeDo">أيوة، امسح كل حاجة</button>
+        <button class="btn" data-act="resetCancel">إلغاء</button>
+      </div>
+    </div>`;
+    document.body.appendChild(box);
+    return;
+  }
+  if (act === 'wipeDo'){
+    const b = document.getElementById('resetcfm'); if (b) b.remove();
+    backupAll();
     S = defaultState(); kidId = null; route = 'setup';
-    save(); render(); return;
+    save(); render();
+    toast('اتمسح كل حاجة — فيه نسخة احتياطية لو حبيتي ترجّعيها');
+    return;
   }
 });
 
