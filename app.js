@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.8';
+const VER = '2026.12.28.9';
 const KEY = 'stars-home-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
@@ -231,6 +231,7 @@ const Sound = {
     return this.ctx;
   },
   async load(){
+    if (!window.KIDS_AUDIO) return;   /* مفيش ملفات صوت → الخطة البديلة (نغمات WebAudio) بدل طلبات 404 */
     for (const n of this.names){
       if (this.bufs[n]) continue;
       try {
