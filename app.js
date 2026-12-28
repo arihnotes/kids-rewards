@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.2';
+const VER = '2026.12.28.3';
 const KEY = 'stars-home-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
@@ -389,10 +389,12 @@ function viewToday(){
       </div>
     </div>
     <div class="panel">
-      <h3><span class="dot"></span>${isToday ? 'مهام النهاردة' : 'مهام ' + WEEKDAYS[d.getDay()] + ' ' + ar(d.getDate())}</h3>
-      <div style="display:flex; align-items:center; gap:6px; margin-top:10px">
-        <button class="iconbtn" data-act="shift" data-n="7" title="الأسبوع الجاي" style="flex:0 0 auto;width:34px;height:34px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M14 6l-6 6 6 6"/></svg></button>
-        <div class="daystrip" style="flex:1;margin:0">
+      <div style="display:flex;align-items:center;gap:8px">
+        <h3 style="margin:0;flex:1"><span class="dot"></span>${isToday ? 'مهام النهاردة' : 'مهام ' + WEEKDAYS[d.getDay()] + ' ' + ar(d.getDate())}</h3>
+        <button class="iconbtn" data-act="shift" data-n="7" title="الأسبوع الجاي" style="width:34px;height:34px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M14 6l-6 6 6 6"/></svg></button>
+        <button class="iconbtn" data-act="shift" data-n="-7" title="الأسبوع اللي فات" style="width:34px;height:34px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M10 6l6 6-6 6"/></svg></button>
+      </div>
+      <div class="daystrip">
         ${days.map(x => {
           const ds = ymd(x), p = dayProgress(kid.id, ds);
           return `<button class="daychip ${ds === viewDate ? 'on' : ''} ${ds === today ? 'today' : ''}" data-act="day" data-date="${ds}">
@@ -401,8 +403,6 @@ function viewToday(){
             <div class="bar"><i style="width:${p.pct}%"></i></div>
           </button>`;
         }).join('')}
-        </div>
-        <button class="iconbtn" data-act="shift" data-n="-7" title="الأسبوع اللي فات" style="flex:0 0 auto;width:34px;height:34px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M10 6l6 6-6 6"/></svg></button>
       </div>
       <div class="tasks" style="margin-top:16px">${tasksHtml}</div>
     </div>
