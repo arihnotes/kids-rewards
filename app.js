@@ -6,7 +6,9 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.12';
+const VER = '2026.12.28.13';
+/* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
+const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
@@ -510,6 +512,7 @@ function viewToday(){
 
   const tasksHtml = ts.length ? ts.map(t => {
     const m = markOf(kid.id, viewDate, t.id);
+    const locked = m !== 0;
     return `<div class="task ${m === 1 ? 'done' : m === -1 ? 'missed' : ''}" data-taskcard="${t.id}">
       <div class="top">
         <span class="ico"><svg viewBox="0 0 24 24">${IC[t.icon] || IC.star}</svg></span>
@@ -519,9 +522,10 @@ function viewToday(){
         </div>
       </div>
       <div class="faces">
-        <button class="face happy ${m === 1 ? 'on' : ''}" data-act="mark" data-v="1" data-task="${t.id}" ${past ? 'disabled' : ''}>${FACE_HAPPY}<span>أنجز</span></button>
-        <button class="face sad ${m === -1 ? 'on' : ''}" data-act="mark" data-v="-1" data-task="${t.id}" ${past ? 'disabled' : ''}>${FACE_SAD}<span>لم ينجز</span></button>
+        <button class="face happy ${m === 1 ? 'on' : ''}" data-act="mark" data-v="1" data-task="${t.id}" ${(past || locked) ? 'disabled' : ''}>${FACE_HAPPY}<span>أنجز</span></button>
+        <button class="face sad ${m === -1 ? 'on' : ''}" data-act="mark" data-v="-1" data-task="${t.id}" ${(past || locked) ? 'disabled' : ''}>${FACE_SAD}<span>لم ينجز</span></button>
       </div>
+      ${locked ? '<div class="locked">اتسجل — مش هيتغير</div>' : ''}
     </div>`;
   }).join('') : `<div class="empty">مفيش مهام متحددة لليوم ده — روح لتاب «الأسبوع» وحدّد المهام.</div>`;
 
@@ -958,6 +962,10 @@ document.addEventListener('click', (ev) => {
   if (act === 'mark'){
     if (!kidId) return;
     if (isPastDate(viewDate)){ toast('اليوم ده فات — للعرض فقط'); return; }
+    if (!ALLOW_PARENT_CORRECTION && markOf(kidId, viewDate, task) !== 0){
+      toast('الاختيار اتسجل — مش هيتغير');
+      return;
+    }
     const v = parseInt(btn.dataset.v, 10);
     const card = document.querySelector(`[data-taskcard="${task}"]`);
     const before = markOf(kidId, viewDate, task);
