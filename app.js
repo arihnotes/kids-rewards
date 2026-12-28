@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.10';
+const VER = '2026.12.28.11';
 const KEY = 'stars-home-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
@@ -128,10 +128,14 @@ const PT = {
 function tzOffsetFor(date){
   const tz = (S.settings.prayer && S.settings.prayer.tz) || 'Africa/Cairo';
   try {
-    const dtf = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const parts = dtf.formatToParts(date).reduce((a, p) => (a[p.type] = p.value, a), {});
-    const asUTC = Date.UTC(+parts.year, +parts.month - 1, +parts.day, (+parts.hour) % 24, +parts.minute, +parts.second);
-    return Math.round(((asUTC - date.getTime()) / 3600000) * 4) / 4;
+    const dtf = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' });
+    const part = (dtf.formatToParts(date).find(p => p.type === 'timeZoneName') || {}).value || '';
+    if (part === 'GMT' || part === 'UTC') return 0;
+    const m = part.match(/GMT([+-])(\d{2}):?(\d{2})?/);
+    if (!m) return 2;
+    const sign = m[1] === '-' ? -1 : 1;
+    const hh = parseInt(m[2], 10), mm = m[3] ? parseInt(m[3], 10) : 0;
+    return sign * (hh + mm / 60);
   } catch(e){ return 2; }
 }
 function prayerTimesFor(dateStr){
@@ -450,8 +454,27 @@ function viewSetup(){
 }
 
 /* ----- اختيار الاسم ----- */
+function prayerCardHtml(compact){
+  if (!S.settings.prayer || !S.settings.prayer.on) return '';
+  const ptimes = prayerTimesFor(ymd(new Date()));
+  const np = nextPrayerLabel();
+  return `
+    <div class="panel" style="${compact ? 'margin-bottom:18px' : 'margin-top:18px'}">
+      <h3 style="margin-bottom:10px"><span class="dot"></span>مواقيت الصلاة · ${esc(S.settings.prayer.city || 'أسيوط')}</h3>
+      <div class="ptimes">
+        ${PRAYER_DEFS.map(([k, label]) => `<div class="ptime ${k === np.key ? 'next' : ''}">
+          <span class="pi"><svg viewBox="0 0 24 24">${IC[PRAYER_ICON[k]] || IC.moon}</svg></span>
+          <span class="pn">${label}</span>
+          <span class="pv">${fmtHM(ptimes[k].mins)}</span>
+        </div>`).join('')}
+      </div>
+      <div class="pnext" id="prayerNext">${np.label} ${np.time} · ${np.cd}</div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" data-act="go" data-route="settings">تعديل المدينة والإشعارات</button></div>
+    </div>`;
+}
 function viewPick(){
   return `
+  ${prayerCardHtml(true)}
   <div class="pickhead">
     <h1>مين بيلعب النهاردة؟</h1>
     <p>اختار اسمك ويلا نشوف مهام النهاردة</p>
