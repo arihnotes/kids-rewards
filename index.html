@@ -45,7 +45,7 @@ body.light::before{
     radial-gradient(760px 520px at 4% 2%, rgba(34,211,238,.16), transparent 58%),
     radial-gradient(700px 700px at 50% 120%, rgba(255,201,77,.22), transparent 60%);
 }
-.wrap{position:relative; z-index:1; max-width:1180px; margin:0 auto; padding:16px clamp(12px,2.6vw,30px) 40px}
+.wrap{position:relative; z-index:1; max-width:1180px; margin:0 auto; padding:16px clamp(12px,2.6vw,30px) 72px}
 button{font:inherit; color:inherit; cursor:pointer; border:0; background:none}
 input,select{font:inherit; color:inherit}
 svg{display:block}
@@ -240,7 +240,8 @@ input:focus,select:focus{outline:2px solid rgba(139,92,246,.65); outline-offset:
 .switch.on i{right:calc(100% - 27px);background:#fff}
 
 /* ---------- toast / celebrate ---------- */
-#toast{position:fixed; inset-inline:0; bottom:26px; display:flex; justify-content:center; pointer-events:none; z-index:60}
+#toast{position:fixed; inset-inline:0; bottom:22px; display:flex; justify-content:center; pointer-events:none; z-index:60; padding:0 14px}
+#toast .t{max-width:92vw; text-align:center}
 #toast .t{background:rgba(20,28,56,.96); color:#fff; padding:12px 20px; border-radius:16px; font-weight:700; box-shadow:var(--shadow); opacity:0; transform:translateY(14px); transition:.28s; border:1px solid rgba(255,255,255,.12)}
 #toast .t.show{opacity:1; transform:translateY(0)}
 .celebrate{position:fixed; inset:0; z-index:70; display:grid; place-items:center; pointer-events:none}
