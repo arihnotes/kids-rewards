@@ -173,6 +173,12 @@ svg{display:block}
 .face:active{transform:scale(.95)}
 .face.happy.on{border-color:rgba(52,211,153,.9); background:rgba(52,211,153,.16); color:#8ef0c8}
 .face.sad.on{border-color:rgba(251,113,133,.9); background:rgba(251,113,133,.15); color:#ffb3bf}
+.face:disabled{cursor:default; opacity:.5}
+.face.on:disabled{opacity:.95}
+.badge{display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px; font-size:12.5px; font-weight:800; background:rgba(255,201,77,.16); border:1px solid rgba(255,201,77,.45); color:#ffd88a}
+body.light .badge{background:rgba(255,171,0,.14); border-color:rgba(190,130,0,.4); color:#8a5b00}
+.cell:disabled{opacity:.45; cursor:default}
+.switch.disabled{opacity:.5; cursor:default}
 .task.done{border-color:rgba(52,211,153,.5); background:linear-gradient(180deg,rgba(52,211,153,.13),var(--card))}
 .task.missed{border-color:rgba(251,113,133,.35)}
 .task.done .ico{background:linear-gradient(140deg,rgba(52,211,153,.6),rgba(34,211,238,.4))}
@@ -268,7 +274,7 @@ input:focus,select:focus{outline:2px solid rgba(139,92,246,.65); outline-offset:
 <body>
 <div class="wrap" id="app"></div>
 <div id="toast"><div class="t" id="toastmsg"></div></div>
-<script src="audio.js?v=2026.12.28.3"></script>
-<script src="app.js?v=2026.12.28.3"></script>
+<script src="audio.js?v=2026.12.28.5"></script>
+<script src="app.js?v=2026.12.28.5"></script>
 </body>
 </html>
