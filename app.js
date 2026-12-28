@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.11';
+const VER = '2026.12.28.12';
 const KEY = 'stars-home-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
@@ -498,18 +498,14 @@ function viewToday(){
   const kid = kidById(kidId);
   if (!kid) return viewPick();
   const today = ymd(new Date());
-  if (viewDate < today) viewDate = today;
+  viewDate = today;
   const d = fromYmd(viewDate);
-  const isToday = viewDate === today;
+  const isToday = true;
   const past = false;
   const prog = dayProgress(kid.id, viewDate);
   const dayCoins = coinsOf(kid.id, viewDate);
   const wk = weekCoins(kid.id, d);
   const ts = tasksForDate(viewDate);
-  const allDays = weekDates(d);
-  const days = allDays.filter(x => ymd(x) >= today);
-  const curWeekStart = ymd(weekDates(new Date())[0]);
-  const canBack = ymd(allDays[0]) > curWeekStart;
   const C = 2 * Math.PI * 52;
 
   const tasksHtml = ts.length ? ts.map(t => {
@@ -582,20 +578,9 @@ function viewToday(){
       </div>
     </div>
     <div class="panel">
-      <div style="display:flex;align-items:center;gap:8px">
-        <h3 style="margin:0;flex:1"><span class="dot"></span>${isToday ? 'مهام النهاردة' : 'مهام ' + WEEKDAYS[d.getDay()] + ' ' + ar(d.getDate())}</h3>
-        <button class="iconbtn" data-act="shift" data-n="7" title="الأسبوع الجاي" style="width:34px;height:34px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M14 6l-6 6 6 6"/></svg></button>
-        ${canBack ? '<button class="iconbtn" data-act="shift" data-n="-7" title="الأسبوع الحالي" style="width:34px;height:34px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M10 6l6 6-6 6"/></svg></button>' : ''}
-      </div>
-      <div class="daystrip" style="grid-template-columns:repeat(${days.length},1fr)">
-        ${days.map(x => {
-          const ds = ymd(x), p = dayProgress(kid.id, ds);
-          return `<button class="daychip ${ds === viewDate ? 'on' : ''} ${ds === today ? 'today' : ''}" data-act="day" data-date="${ds}">
-            <div class="d">${WEEKDAYS_S[x.getDay()]}</div>
-            <div class="n">${ar(x.getDate())}</div>
-            <div class="bar"><i style="width:${p.pct}%"></i></div>
-          </button>`;
-        }).join('')}
+      <div style="display:flex;align-items:center;gap:8px; flex-wrap:wrap">
+        <h3 style="margin:0;flex:1"><span class="dot"></span>مهام النهاردة</h3>
+        <span class="badge">${WEEKDAYS[d.getDay()]} ${ar(d.getDate())} ${MONTHS[d.getMonth()]}</span>
       </div>
       <div class="tasks" style="margin-top:16px">${tasksHtml}</div>
     </div>
@@ -606,26 +591,21 @@ function viewToday(){
 function viewWeek(){
   const kid = kidById(kidId);
   if (!kid) return viewPick();
-  const today = ymd(new Date());
-  if (viewDate < today) viewDate = today;
-  const allDays = weekDates(fromYmd(viewDate));
-  const days = allDays.filter(x => ymd(x) >= today);
-  if (!days.some(d => d.getDay() === weekDay) && days.length) weekDay = days[0].getDay();
   const todayWd = new Date().getDay();
-  const selectedDate = days.find(d => d.getDay() === weekDay);
-  const selectedPast = false;
+  const wds = [6,0,1,2,3,4,5];
+  const countFor = (wd) => S.tasks.filter(t => (t.days || []).includes(wd)).length;
   const listHtml = `
-    <div class="daystrip" style="grid-template-columns:repeat(${days.length},1fr)">
-      ${days.map(d => `<button class="daychip ${d.getDay() === weekDay ? 'on' : ''} ${d.getDay() === todayWd ? 'today' : ''}" data-act="weekday" data-wd="${d.getDay()}">
-        <div class="d">${WEEKDAYS_S[d.getDay()]}</div>
-        <div class="n">${ar(d.getDate())}</div>
+    <div class="daystrip" style="grid-template-columns:repeat(7,1fr)">
+      ${wds.map(wd => `<button class="daychip ${wd === weekDay ? 'on' : ''} ${wd === todayWd ? 'today' : ''}" data-act="weekday" data-wd="${wd}">
+        <div class="d">${WEEKDAYS_S[wd]}</div>
+        <div class="n">${ar(countFor(wd))}</div>
       </button>`).join('')}
     </div>
     <div style="margin-top:12px">
       ${S.tasks.map(t => `<div class="krow">
         <span class="ico" style="width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(140deg,rgba(139,92,246,.35),rgba(34,211,238,.22))"><svg viewBox="0 0 24 24" style="width:19px;height:19px;stroke:#fff;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${IC[t.icon] || IC.star}</svg></span>
         <span class="kn" style="font-size:15px">${esc(t.name)}</span>
-        <div class="switch ${(t.days || []).includes(weekDay) ? 'on' : ''} ${selectedPast ? 'disabled' : ''}" data-act="${selectedPast ? 'noop' : 'toggle'}" data-task="${t.id}" data-wd="${weekDay}"><i></i></div>
+        <div class="switch ${(t.days || []).includes(weekDay) ? 'on' : ''}" data-act="toggle" data-task="${t.id}" data-wd="${weekDay}"><i></i></div>
       </div>`).join('')}
     </div>`;
 
@@ -634,12 +614,12 @@ function viewWeek(){
       <table class="wktable">
         <thead><tr>
           <th style="text-align:right">المهمة</th>
-          ${days.map(d => `<th class="${ymd(d) === ymd(new Date()) ? 'now' : ''}">${WEEKDAYS_S[d.getDay()]}<br><span style="font-weight:600">${ar(d.getDate())}</span></th>`).join('')}
+          ${wds.map(wd => `<th class="${wd === todayWd ? 'now' : ''}">${WEEKDAYS_S[wd]}</th>`).join('')}
         </tr></thead>
         <tbody>
           ${S.tasks.map(t => `<tr>
             <td class="tname">${esc(t.name)}</td>
-            ${days.map(d => `<td><button class="cell ${(t.days || []).includes(d.getDay()) ? 'on' : ''} ${ymd(d) === ymd(new Date()) ? 'today' : ''} ${isPastDate(ymd(d)) ? 'past' : ''}" ${isPastDate(ymd(d)) ? 'disabled' : ''} data-act="toggle" data-task="${t.id}" data-wd="${d.getDay()}"><svg viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></svg></button></td>`).join('')}
+            ${wds.map(wd => `<td><button class="cell ${(t.days || []).includes(wd) ? 'on' : ''} ${wd === todayWd ? 'today' : ''}" data-act="toggle" data-task="${t.id}" data-wd="${wd}"><svg viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></svg></button></td>`).join('')}
           </tr>`).join('')}
         </tbody>
       </table>
@@ -648,21 +628,16 @@ function viewWeek(){
   return `
   <div class="panel" style="margin-top:4px">
     <h3><span class="dot"></span>جدول الأسبوع</h3>
-    <div class="wk-mobile">
-      <div class="note" style="margin:0 0 10px">اختار اليوم، وبعدين ظبّط مهامه.${selectedPast ? ' <span class="badge" style="margin-inline-start:6px">يوم فات — للعرض فقط</span>' : ''}</div>
-      ${listHtml}
-    </div>
-    <div class="wk-desktop">
-      <div class="note" style="margin:0 0 10px">دوس على المربع تظبط المهمة على اليوم اللي تحبه.</div>
-      ${gridHtml}
-    </div>
+    <div class="note" style="margin:0 0 10px">ده إعداد بس: بتحدد فيه أي مهام تنزل في أي يوم من أيام الأسبوع. التعليم («أنجز / لم ينجز») بيتعمل من شاشة «النهاردة» بس، والنهاردة بيتغيّر لوحده بعد نص الليل.</div>
+    <div class="wk-mobile">${listHtml}</div>
+    <div class="wk-desktop">${gridHtml}</div>
     <div class="note">كل ولد بيمشي على نفس الجدول. تقدر تزوّد أو تمسح مهام من تاب «إعدادات».</div>
   </div>
   <div class="panel" style="margin-top:18px">
     <h3><span class="dot"></span>حصيلة الأسبوع</h3>
     <div class="rank">
       ${S.kids.map(k => {
-        const wk = weekCoins(k.id, fromYmd(viewDate));
+        const wk = weekCoins(k.id);
         return `<div class="rrow ${k.id === kidId ? 'me' : ''}">
           ${avatarHtml(k, 'xs')}
           <div class="rname">${esc(k.name)}<small>${ar(money(wk * S.settings.coin))} ج.م</small></div>
@@ -1010,8 +985,6 @@ document.addEventListener('click', (ev) => {
     const t = S.tasks.find(x => x.id === task);
     if (!t) return;
     const wd = parseInt(btn.dataset.wd, 10);
-    const target = weekDates(fromYmd(viewDate)).find(x => x.getDay() === wd);
-    if (target && isPastDate(ymd(target))){ toast('اليوم ده فات — للعرض فقط'); return; }
     t.days = t.days || [];
     if (t.days.includes(wd)) t.days = t.days.filter(x => x !== wd);
     else t.days.push(wd);
@@ -1071,5 +1044,9 @@ if ('serviceWorker' in navigator){
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {}));
 }
 setInterval(checkPrayer, 25000);
+setInterval(() => {
+  const t = ymd(new Date());
+  if (viewDate !== t){ viewDate = t; if (route === 'today') render(); }
+}, 30000);
 setInterval(tickPrayerCard, 30000);
 setTimeout(checkPrayer, 1500);
