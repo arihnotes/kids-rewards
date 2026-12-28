@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.26';
+const VER = '2026.12.28.27';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -193,8 +193,9 @@ function defaultState(){
       coin: 0.5, gain: 1, deduct: 1, weekStart: 6, sound: true, theme: 'dark',
       prayer: { on: true, notify: false, city: 'أسيوط', lat: 27.1809, lng: 31.1837, tz: 'Africa/Cairo' },
       /* عقاب الصلاة: جاهز ومتوقف لحد ما الأرقام النهائية توصل — مش مربوط بحساب الكوينز */
-      prayerPenalty: { on: false, amount: 0, mode: 'day' }
+      prayerPenalty: { on: true }
     },
+    penalties: [], penaltyRemoved: [],
     security: { pin: null },
     kids: [], tasks, log: {}, trash: []
   };
@@ -256,12 +257,77 @@ function migrateTasks(){
   console.log('[migrate] دمج التنظيف وترتيب المكان');
 }
 
-/* ---------- عقاب الصلاة (متوقف لحد ما الأرقام تتحدد) ---------- */
-function prayerPenaltyOn(){ return !!(S.settings.prayerPenalty && S.settings.prayerPenalty.on); }
-function prayerPenaltyCoins(kid, dateStr){
-  if (!prayerPenaltyOn()) return 0;
-  /* TODO: لما الأرقام توصل — خصم amount لو الصلوات الخمس مش مسجلة (mode: day / 3days / week) */
-  return 0;
+/* ---------- عقاب الصلاة: يوم −٢ · ٣ أيام −١٠ · أسبوع −٢٥ (مرة واحدة لكل حالة) ---------- */
+const PEN_DAY = 2, PEN_3 = 10, PEN_WEEK = 25;
+function prayerPenaltyOn(){ return !!(S.settings.prayerPenalty && S.settings.prayerPenalty.on !== false); }
+function isPrayerTask(t){ return /^صلاة/.test((t && t.name) || ''); }
+function prayerTasks(){ return S.tasks.filter(isPrayerTask); }
+/* يوم «مصلاش» = كل علامات الصلاة في اليوم ده -1، ومفيش ولا صلاة متسجلة ولا «مفيش النهاردة» */
+function missedPrayerDay(kidId, dateStr){
+  const pts = prayerTasks();
+  if (!pts.length) return false;
+  const day = (S.log[dateStr] || {})[kidId] || {};
+  let any = false, done = false;
+  pts.forEach(t => {
+    const v = day[t.id];
+    if (v === undefined) return;
+    any = true;
+    if (v === 1 || v === 2) done = true;
+  });
+  return any && !done;
+}
+function eachDate(fromStr, toStr, fn){
+  let d = fromYmd(fromStr);
+  const end = fromYmd(toStr);
+  while (d <= end){ fn(ymd(d)); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); }
+}
+function recomputePenalties(){
+  if (!prayerPenaltyOn()){ S.penalties = []; return; }
+  const days = Object.keys(S.log || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  if (!days.length){ S.penalties = []; return; }
+  const today = ymd(new Date());
+  const from = days[0] < today ? days[0] : today;
+  const removed = new Set(S.penaltyRemoved || []);
+  const out = [];
+  (S.kids || []).forEach(k => {
+    let runStart = null, runLen = 0;
+    const flush = () => {
+      if (!runLen){ runStart = null; return; }
+      let left = runLen, seg = 0;
+      let cursor = fromYmd(runStart);
+      while (left > 0){
+        let take, coins, label;
+        if (left >= 7){ take = 7; coins = PEN_WEEK; label = 'خصم صلاة — أسبوع كامل'; }
+        else if (left >= 3){ take = 3; coins = PEN_3; label = 'خصم صلاة — ٣ أيام'; }
+        else { take = 1; coins = PEN_DAY; label = 'خصم صلاة — يوم'; }
+        const startD = cursor;
+        const endD = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + take - 1);
+        const key = k.id + '|' + runStart + '|' + seg;
+        if (!removed.has(key)){
+          out.push({ key, kid: k.id, date: ymd(endD), start: ymd(startD), days: take, coins: coins, label: label });
+        }
+        cursor = new Date(endD.getFullYear(), endD.getMonth(), endD.getDate() + 1);
+        left -= take; seg++;
+      }
+      runStart = null; runLen = 0;
+    };
+    eachDate(from, today, (d) => {
+      if (missedPrayerDay(k.id, d)){
+        if (!runLen) runStart = d;
+        runLen++;
+      } else flush();
+    });
+    flush();
+  });
+  S.penalties = out;
+}
+function penaltyCoinsOf(kidId, dateStr){
+  return (S.penalties || []).reduce((n, p) => (p.kid === kidId && p.date === dateStr ? n - p.coins : n), 0);
+}
+function allCoinsOf(kidId){
+  let n = 0;
+  Object.keys(S.log || {}).forEach(d => { n += coinsOf(kidId, d); });
+  return n;
 }
 
 let S = load();
@@ -269,6 +335,10 @@ if (!Array.isArray(S.trash)) S.trash = [];
 if (!S.security) S.security = { pin: null };
 purgeTrash();
 migrateTasks();
+if (!Array.isArray(S.penalties)) S.penalties = [];
+if (!Array.isArray(S.penaltyRemoved)) S.penaltyRemoved = [];
+recomputePenalties();
+save();
 let route = S.kids.length ? 'pick' : 'setup';
 let kidId = null;
 let viewDate = ymd(new Date());
@@ -415,7 +485,7 @@ function coinsOf(kid, dateStr){
     if (d[tid] === 1) c += S.settings.gain;
     else if (d[tid] === -1) c -= S.settings.deduct;
   }
-  return c;
+  return c + penaltyCoinsOf(kid, dateStr);
 }
 function weekCoins(kid, base){
   return weekDates(base).reduce((sum, d) => sum + coinsOf(kid, ymd(d)), 0);
@@ -584,7 +654,7 @@ function viewPick(){
           <span class="cambadge big"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>
         </label>
         <div class="name">${esc(k.name)}</div>
-        <div class="go">كوين النهاردة ${ar(coinsOf(k.id, ymd(new Date())))}<br>مكافأة الأسبوع ${ar(money(weekCoins(k.id) * S.settings.coin))} ج.م</div>
+        <div class="go">كوين النهاردة ${ar(coinsOf(k.id, ymd(new Date())))}<br>الرصيد ${ar(allCoinsOf(k.id))} كوين · ${ar(money(allCoinsOf(k.id) * S.settings.coin))} ج.م</div>
         ${examOf(k) ? `<div class="exambadge">الدرجة النهائية ${ar(examOf(k).score)} من ${ar(examOf(k).max)}</div>` : ''}
         <div class="cardacts">
           <label class="minibtn" for="photopick" data-act="photolabel" data-kid="${k.id}"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg>${k.img ? 'تغيير الصورة' : 'صورة'}</label>
@@ -785,6 +855,21 @@ function viewSettings(){
   const kid = kidById(kidId);
   return `
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+    <div class="panel">
+      <h3><span class="dot"></span>خصومات الصلاة</h3>
+      <div class="note" style="margin-top:0">لو الطفل مصلاش: يوم −${ar(PEN_DAY)} · ٣ أيام −${ar(PEN_3)} · أسبوع −${ar(PEN_WEEK)} كوين. الخصم بيتسجل مرة واحدة لكل حالة، ومينفعش يتكرر.</div>
+      ${(S.penalties || []).length ? (S.penalties || []).map((p, i) => {
+        const k = kidById(p.kid);
+        return `<div class="krow">
+          <div class="kn">${esc(k ? k.name : '—')} — ${esc(p.label)}
+            <div class="note" style="margin:0">${ar(p.days)} يوم · بين ${ar(p.start)} و${ar(p.date)}</div>
+          </div>
+          <b style="color:var(--bad)">−${ar(p.coins)}</b>
+          <button class="btn sm ghost" data-act="penaltyRemove" data-key="${esc(p.key)}">شيل الخصم</button>
+        </div>`;
+      }).join('') : '<div class="note">مفيش خصومات مسجلة.</div>'}
+    </div>
+
     <div class="panel">
       <h3><span class="dot"></span>قفل التطبيق (PIN)</h3>
       ${pinSet() ? `
@@ -1538,6 +1623,14 @@ document.addEventListener('click', (ev) => {
     toast('اتزاد ' + name);
     return;
   }
+  if (act === 'penaltyRemove'){
+    const key = btn.dataset.key;
+    S.penaltyRemoved = Array.from(new Set([...(S.penaltyRemoved || []), key]));
+    recomputePenalties();
+    save(); render();
+    toast('اتشال الخصم');
+    return;
+  }
   if (act === 'pinSave'){
     const a = document.getElementById('pinnew');
     const b = document.getElementById('pinnew2');
@@ -1657,6 +1750,7 @@ document.addEventListener('click', (ev) => {
     }
     const v = parseInt(btn.dataset.v, 10);
     const card = document.querySelector(`[data-taskcard="${task}"]`);
+    recomputePenalties();
     const before = markOf(kidId, viewDate, task);
     setMark(kidId, viewDate, task, v);
     const after = markOf(kidId, viewDate, task);
@@ -1669,6 +1763,8 @@ document.addEventListener('click', (ev) => {
       if (v === 1) Sound.play('right');
       else if (v === -1) Sound.play('wrong');
     }
+    recomputePenalties();
+    save();
     render();
     const p = dayProgress(kidId, viewDate);
     if (v === 1 && p.total && p.done === p.total && before !== 1){
