@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.18';
+const VER = '2026.12.28.19';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -452,6 +452,7 @@ function viewSetup(){
           </label>
           <input type="text" class="kn" data-act="rename" data-kid="${k.id}" value="${esc(k.name)}" placeholder="اسم الولد" style="background:transparent;border:0;font-weight:800;font-size:17px;padding:6px 4px" />
           <button class="btn sm" data-act="sex" data-kid="${k.id}">${k.sex === 'f' ? 'بنت' : 'ولد'}</button>
+          <button class="btn sm ghost" data-act="resetKid" data-kid="${k.id}" title="تصفير تقدم الولد ده">تصفير</button>
           <button class="btn sm danger" data-act="delkid" data-kid="${k.id}">مسح</button>
           <div class="krowbtns">
             <label class="photobtn" for="photopick" data-act="photolabel" data-kid="${k.id}"><span class="pico"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>${k.img ? 'تغيير الصورة' : 'صورة'}</label>
@@ -715,6 +716,15 @@ function viewSettings(){
   return `
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
     <div class="panel">
+      <h3><span class="dot"></span>تصفير التقدم</h3>
+      <div class="note" style="margin-top:0">بيمسح كل العلامات (أنجز / لم ينجز / مفيش النهاردة) وكل الكوينز والسجل — والأسماء والصور والمهام والإعدادات والدرجات بتفضل زي ما هي.</div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn danger" data-act="resetAll">تصفير التقدم لكل الأولاد</button>
+      </div>
+      <div class="note">للتصفير لولد واحد: من «الأولاد» ← زرار «تصفير» جنب اسمه.</div>
+    </div>
+
+    <div class="panel">
       <h3><span class="dot"></span>الأولاد</h3>
       <div class="row"><button class="btn primary" data-act="go" data-route="setup">زوّد / عدّل / امسح الأسماء والصور</button></div>
       <div class="note">${ar(S.kids.length)} أسماء على الجهاز.</div>
@@ -867,6 +877,36 @@ function render(){
     const el = document.querySelector(`[data-act="${focusId[0]}"][data-kid="${focusId[1]}"]`);
     if (el && el.focus) { el.focus(); if (el.setSelectionRange) { const n = el.value.length; el.setSelectionRange(n, n); } }
   }
+}
+
+/* ---------- تأكيد تصفير التقدم ---------- */
+function resetProgress(kidIdToReset){
+  if (kidIdToReset){
+    Object.keys(S.log || {}).forEach(d => {
+      if (S.log[d] && S.log[d][kidIdToReset]) delete S.log[d][kidIdToReset];
+      if (S.log[d] && !Object.keys(S.log[d]).length) delete S.log[d];
+    });
+  } else {
+    S.log = {};
+  }
+  save();
+}
+function openResetConfirm(kidIdToReset){
+  const k = kidIdToReset ? kidById(kidIdToReset) : null;
+  const old = document.getElementById('resetcfm');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'resetcfm';
+  box.className = 'cfm';
+  box.innerHTML = `<div class="cfmcard" role="dialog" aria-modal="true">
+    <h3>${k ? 'هيتمسح كل تقدم ' + esc(k.name) + ' — متأكد؟' : 'هيتمسح كل التقدم — متأكد؟'}</h3>
+    <p>العلامات والكوينز هيرجعوا صفر. الأسماء والصور والمهام والدرجات والإعدادات مش هتتمسح.</p>
+    <div class="row" style="margin-top:14px">
+      <button class="btn danger" data-act="resetConfirm" data-kid="${kidIdToReset || ''}">أيوة، امسح</button>
+      <button class="btn" data-act="resetCancel">إلغاء</button>
+    </div>
+  </div>`;
+  document.body.appendChild(box);
 }
 
 /* ---------- أحداث ---------- */
@@ -1064,6 +1104,16 @@ document.addEventListener('click', (ev) => {
   }
   if (act === 'photolabel'){ pendingPhotoFor = kid; return; }
   if (act === 'photo'){ pendingPhotoFor = kid; photoInput.click(); return; }
+  if (act === 'resetAll'){ openResetConfirm(null); return; }
+  if (act === 'resetKid'){ openResetConfirm(kid); return; }
+  if (act === 'resetCancel'){ const b = document.getElementById('resetcfm'); if (b) b.remove(); return; }
+  if (act === 'resetConfirm'){
+    const b = document.getElementById('resetcfm'); if (b) b.remove();
+    resetProgress(btn.dataset.kid || null);
+    toast('اتصفّر التقدم — الكوينز رجعت صفر');
+    render();
+    return;
+  }
   if (act === 'delphoto'){
     const k = kidById(kid); if (k){ k.img = ''; save(); render(); } return;
   }
