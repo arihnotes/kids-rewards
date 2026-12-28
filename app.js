@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.3';
+const VER = '2026.12.28.6';
 const KEY = 'stars-home-v1';
 const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const WEEKDAYS_S = ['حد','اتنين','تلات','أربع','خميس','جمعة','سبت'];
@@ -100,8 +100,8 @@ let justSaved = null;
 
 /* ---------- الصوت ---------- */
 const Sound = {
-  ctx: null, bufs: {}, started: false,
-  names: ['cheer1','cheer2','sad1','sad2','alldone'],
+  ctx: null, bufs: {}, loading: null, pending: [],
+  names: ['right','wrong','done'],
   init(){
     if (!this.ctx){
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -109,7 +109,7 @@ const Sound = {
       this.ctx = new AC();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
-    if (!this.started){ this.started = true; this.load(); }
+    if (!this.loading) this.loading = this.load();
     return this.ctx;
   },
   async load(){
@@ -124,40 +124,24 @@ const Sound = {
       } catch(e){}
     }
   },
+  playBuffer(buf){
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    g.gain.value = 1;
+    src.buffer = buf; src.connect(g); g.connect(ctx.destination); src.start();
+  },
   play(name){
     if (!S.settings.sound) return;
     const ctx = this.init();
     if (!ctx) return;
     const buf = this.bufs[name];
-    if (buf){
-      const src = ctx.createBufferSource();
-      const g = ctx.createGain();
-      g.gain.value = 0.95;
-      src.buffer = buf; src.connect(g); g.connect(ctx.destination); src.start();
-      return;
-    }
-    this.synth(name);
-  },
-  tone(freq, start, dur, type, vol){
-    const ctx = this.ctx;
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type || 'sine'; o.frequency.value = freq;
-    const t0 = ctx.currentTime + start;
-    g.gain.setValueAtTime(0, t0);
-    g.gain.linearRampToValueAtTime(vol == null ? 0.18 : vol, t0 + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g); g.connect(ctx.destination);
-    o.start(t0); o.stop(t0 + dur + 0.02);
-  },
-  synth(name){
-    if (name === 'sad1' || name === 'sad2'){
-      this.tone(392, 0, .38, 'sine', .16);
-      this.tone(311, .22, .5, 'sine', .15);
-    } else if (name === 'alldone'){
-      [523,659,784,1047].forEach((f,i) => this.tone(f, i*.1, .3, 'triangle', .16));
-    } else {
-      [523,659,784,1047].forEach((f,i) => this.tone(f, i*.075, .24, 'triangle', .15));
-    }
+    if (buf){ this.playBuffer(buf); return; }
+    if (this.pending.indexOf(name) === -1) this.pending.push(name);
+    if (this.loading) this.loading.then(() => {
+      const q = this.pending; this.pending = [];
+      q.forEach(n => { if (this.bufs[n]) this.playBuffer(this.bufs[n]); });
+    });
   }
 };
 
@@ -206,6 +190,7 @@ function dayProgress(kid, dateStr){
   const done = ts.filter(t => markOf(kid, dateStr, t.id) === 1).length;
   return { done, total: ts.length, pct: ts.length ? Math.round(done * 100 / ts.length) : 0 };
 }
+function isPastDate(ds){ return ds < ymd(new Date()); }
 function kidById(id){ return S.kids.find(k => k.id === id) || null; }
 
 /* ---------- صور رمزية ---------- */
@@ -328,14 +313,19 @@ function viewPick(){
 function viewToday(){
   const kid = kidById(kidId);
   if (!kid) return viewPick();
-  const d = fromYmd(viewDate);
   const today = ymd(new Date());
+  if (viewDate < today) viewDate = today;
+  const d = fromYmd(viewDate);
   const isToday = viewDate === today;
+  const past = false;
   const prog = dayProgress(kid.id, viewDate);
   const dayCoins = coinsOf(kid.id, viewDate);
   const wk = weekCoins(kid.id, d);
   const ts = tasksForDate(viewDate);
-  const days = weekDates(d);
+  const allDays = weekDates(d);
+  const days = allDays.filter(x => ymd(x) >= today);
+  const curWeekStart = ymd(weekDates(new Date())[0]);
+  const canBack = ymd(allDays[0]) > curWeekStart;
   const C = 2 * Math.PI * 52;
 
   const tasksHtml = ts.length ? ts.map(t => {
@@ -349,8 +339,8 @@ function viewToday(){
         </div>
       </div>
       <div class="faces">
-        <button class="face happy ${m === 1 ? 'on' : ''}" data-act="mark" data-v="1" data-task="${t.id}">${FACE_HAPPY}<span>أنجز</span></button>
-        <button class="face sad ${m === -1 ? 'on' : ''}" data-act="mark" data-v="-1" data-task="${t.id}">${FACE_SAD}<span>لم ينجز</span></button>
+        <button class="face happy ${m === 1 ? 'on' : ''}" data-act="mark" data-v="1" data-task="${t.id}" ${past ? 'disabled' : ''}>${FACE_HAPPY}<span>أنجز</span></button>
+        <button class="face sad ${m === -1 ? 'on' : ''}" data-act="mark" data-v="-1" data-task="${t.id}" ${past ? 'disabled' : ''}>${FACE_SAD}<span>لم ينجز</span></button>
       </div>
     </div>`;
   }).join('') : `<div class="empty">مفيش مهام متحددة لليوم ده — روح لتاب «الأسبوع» وحدّد المهام.</div>`;
@@ -361,6 +351,7 @@ function viewToday(){
     <div class="who">
       <h2>${esc(kid.name)}</h2>
       <div class="sub">${isToday ? 'النهاردة' : 'يوم'} ${WEEKDAYS[d.getDay()]} ${ar(d.getDate())} ${MONTHS[d.getMonth()]} ${ar(d.getFullYear())}${hijri(d) ? ' · ' + hijri(d) : ''}</div>
+
     </div>
     <div class="coinbox">
       <div class="pill gold">${COIN}<div><span class="lbl">كوين اليوم</span>${ar(dayCoins)}</div></div>
@@ -392,9 +383,9 @@ function viewToday(){
       <div style="display:flex;align-items:center;gap:8px">
         <h3 style="margin:0;flex:1"><span class="dot"></span>${isToday ? 'مهام النهاردة' : 'مهام ' + WEEKDAYS[d.getDay()] + ' ' + ar(d.getDate())}</h3>
         <button class="iconbtn" data-act="shift" data-n="7" title="الأسبوع الجاي" style="width:34px;height:34px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M14 6l-6 6 6 6"/></svg></button>
-        <button class="iconbtn" data-act="shift" data-n="-7" title="الأسبوع اللي فات" style="width:34px;height:34px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M10 6l6 6-6 6"/></svg></button>
+        ${canBack ? '<button class="iconbtn" data-act="shift" data-n="-7" title="الأسبوع الحالي" style="width:34px;height:34px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M10 6l6 6-6 6"/></svg></button>' : ''}
       </div>
-      <div class="daystrip">
+      <div class="daystrip" style="grid-template-columns:repeat(${days.length},1fr)">
         ${days.map(x => {
           const ds = ymd(x), p = dayProgress(kid.id, ds);
           return `<button class="daychip ${ds === viewDate ? 'on' : ''} ${ds === today ? 'today' : ''}" data-act="day" data-date="${ds}">
@@ -413,10 +404,16 @@ function viewToday(){
 function viewWeek(){
   const kid = kidById(kidId);
   if (!kid) return viewPick();
-  const days = weekDates(fromYmd(viewDate));
+  const today = ymd(new Date());
+  if (viewDate < today) viewDate = today;
+  const allDays = weekDates(fromYmd(viewDate));
+  const days = allDays.filter(x => ymd(x) >= today);
+  if (!days.some(d => d.getDay() === weekDay) && days.length) weekDay = days[0].getDay();
   const todayWd = new Date().getDay();
+  const selectedDate = days.find(d => d.getDay() === weekDay);
+  const selectedPast = false;
   const listHtml = `
-    <div class="daystrip">
+    <div class="daystrip" style="grid-template-columns:repeat(${days.length},1fr)">
       ${days.map(d => `<button class="daychip ${d.getDay() === weekDay ? 'on' : ''} ${d.getDay() === todayWd ? 'today' : ''}" data-act="weekday" data-wd="${d.getDay()}">
         <div class="d">${WEEKDAYS_S[d.getDay()]}</div>
         <div class="n">${ar(d.getDate())}</div>
@@ -426,7 +423,7 @@ function viewWeek(){
       ${S.tasks.map(t => `<div class="krow">
         <span class="ico" style="width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(140deg,rgba(139,92,246,.35),rgba(34,211,238,.22))"><svg viewBox="0 0 24 24" style="width:19px;height:19px;stroke:#fff;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${IC[t.icon] || IC.star}</svg></span>
         <span class="kn" style="font-size:15px">${esc(t.name)}</span>
-        <div class="switch ${(t.days || []).includes(weekDay) ? 'on' : ''}" data-act="toggle" data-task="${t.id}" data-wd="${weekDay}"><i></i></div>
+        <div class="switch ${(t.days || []).includes(weekDay) ? 'on' : ''} ${selectedPast ? 'disabled' : ''}" data-act="${selectedPast ? 'noop' : 'toggle'}" data-task="${t.id}" data-wd="${weekDay}"><i></i></div>
       </div>`).join('')}
     </div>`;
 
@@ -440,7 +437,7 @@ function viewWeek(){
         <tbody>
           ${S.tasks.map(t => `<tr>
             <td class="tname">${esc(t.name)}</td>
-            ${days.map(d => `<td><button class="cell ${(t.days || []).includes(d.getDay()) ? 'on' : ''} ${ymd(d) === ymd(new Date()) ? 'today' : ''}" data-act="toggle" data-task="${t.id}" data-wd="${d.getDay()}"><svg viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></svg></button></td>`).join('')}
+            ${days.map(d => `<td><button class="cell ${(t.days || []).includes(d.getDay()) ? 'on' : ''} ${ymd(d) === ymd(new Date()) ? 'today' : ''} ${isPastDate(ymd(d)) ? 'past' : ''}" ${isPastDate(ymd(d)) ? 'disabled' : ''} data-act="toggle" data-task="${t.id}" data-wd="${d.getDay()}"><svg viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></svg></button></td>`).join('')}
           </tr>`).join('')}
         </tbody>
       </table>
@@ -450,7 +447,7 @@ function viewWeek(){
   <div class="panel" style="margin-top:4px">
     <h3><span class="dot"></span>جدول الأسبوع</h3>
     <div class="wk-mobile">
-      <div class="note" style="margin:0 0 10px">اختار اليوم، وبعدين ظبّط مهامه.</div>
+      <div class="note" style="margin:0 0 10px">اختار اليوم، وبعدين ظبّط مهامه.${selectedPast ? ' <span class="badge" style="margin-inline-start:6px">يوم فات — للعرض فقط</span>' : ''}</div>
       ${listHtml}
     </div>
     <div class="wk-desktop">
@@ -534,12 +531,12 @@ function viewSettings(){
 
     <div class="panel">
       <h3><span class="dot"></span>الشكل والصوت</h3>
-      <div class="field"><label>الصوت<span class="hint">تشجيع لما ينجز وصوت زعل لما مينجزش</span></label>
+      <div class="field"><label>الصوت<span class="hint">نغمة صح لما ينجز، ونغمة غلط لما مينجزش</span></label>
         <div class="switch ${S.settings.sound ? 'on' : ''}" data-act="sound"><i></i></div></div>
       <div class="field"><label>الوضع الغامق</label>
         <div class="switch ${S.settings.theme === 'dark' ? 'on' : ''}" data-act="theme"><i></i></div></div>
       <div class="field"><label>تجربة الأصوات</label>
-        <div class="row"><button class="btn sm" data-act="test" data-name="cheer1">تشجيع</button><button class="btn sm" data-act="test" data-name="sad1">زعل</button><button class="btn sm" data-act="test" data-name="alldone">خلّصت</button></div></div>
+        <div class="row"><button class="btn sm" data-act="test" data-name="right">صح</button><button class="btn sm" data-act="test" data-name="wrong">غلط</button><button class="btn sm" data-act="test" data-name="done">خلّصت</button></div></div>
       <div class="note">الإصدار ${ar(VER)} · البيانات محفوظة على الجهاز. لو مسحت بيانات المتصفح هتتمسح معاها.</div>
       <div class="row" style="margin-top:12px"><button class="btn danger" data-act="reset">تصفير كل البيانات</button></div>
     </div>
@@ -611,7 +608,7 @@ document.addEventListener('click', (ev) => {
   if (act === 'sound'){
     S.settings.sound = !S.settings.sound;
     save(); render();
-    if (S.settings.sound) Sound.play('cheer2');
+    if (S.settings.sound) Sound.play('right');
     return;
   }
   if (act === 'test'){ Sound.play(btn.dataset.name); return; }
@@ -623,7 +620,11 @@ document.addEventListener('click', (ev) => {
   }
   if (act === 'shift'){
     const n = parseInt(btn.dataset.n, 10);
-    const d = fromYmd(viewDate); d.setDate(d.getDate() + n); viewDate = ymd(d); render(); return;
+    const d = fromYmd(viewDate); d.setDate(d.getDate() + n);
+    const todayS = ymd(new Date());
+    const curWeekStart = ymd(weekDates(new Date())[0]);
+    if (ymd(weekDates(d)[0]) < curWeekStart){ viewDate = todayS; render(); return; }
+    viewDate = ymd(d); render(); return;
   }
   if (act === 'day'){ viewDate = btn.dataset.date; render(); return; }
   if (act === 'addkid'){
@@ -659,6 +660,7 @@ document.addEventListener('click', (ev) => {
   }
   if (act === 'mark'){
     if (!kidId) return;
+    if (isPastDate(viewDate)){ toast('اليوم ده فات — للعرض فقط'); return; }
     const v = parseInt(btn.dataset.v, 10);
     const card = document.querySelector(`[data-taskcard="${task}"]`);
     const before = markOf(kidId, viewDate, task);
@@ -670,21 +672,24 @@ document.addEventListener('click', (ev) => {
       card.classList.add(after === v ? (v === 1 ? 'pop' : 'shake') : 'pop');
     }
     if (after === v){
-      if (v === 1) Sound.play(Math.random() < 0.5 ? 'cheer1' : 'cheer2');
-      else Sound.play(Math.random() < 0.5 ? 'sad1' : 'sad2');
+      if (v === 1) Sound.play('right');
+      else Sound.play('wrong');
     }
     render();
     const p = dayProgress(kidId, viewDate);
     if (v === 1 && p.total && p.done === p.total && before !== 1){
-      setTimeout(() => { Sound.play('alldone'); celebrate('مبروك! خلّصت كل مهام اليوم'); }, 260);
+      setTimeout(() => { Sound.play('done'); celebrate('مبروك! خلّصت كل مهام اليوم'); }, 260);
     }
     return;
   }
   if (act === 'weekday'){ weekDay = parseInt(btn.dataset.wd, 10); render(); return; }
+  if (act === 'noop'){ toast('اليوم ده فات — للعرض فقط'); return; }
   if (act === 'toggle'){
     const t = S.tasks.find(x => x.id === task);
     if (!t) return;
     const wd = parseInt(btn.dataset.wd, 10);
+    const target = weekDates(fromYmd(viewDate)).find(x => x.getDay() === wd);
+    if (target && isPastDate(ymd(target))){ toast('اليوم ده فات — للعرض فقط'); return; }
     t.days = t.days || [];
     if (t.days.includes(wd)) t.days = t.days.filter(x => x !== wd);
     else t.days.push(wd);
