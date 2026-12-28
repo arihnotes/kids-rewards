@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.16';
+const VER = '2026.12.28.18';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -214,7 +214,8 @@ function load(){
   return st;
 }
 function save(s){
-  try { localStorage.setItem(KEY, JSON.stringify(s || S)); } catch(e){ toast('مساحة التخزين اتملّت — امسحي صورة كبيرة'); }
+  try { localStorage.setItem(KEY, JSON.stringify(s || S)); return true; }
+  catch(e){ console.warn('[save] localStorage فشل:', e && e.name, e && e.message); toast('مساحة التخزين اتملّت — امسحي صورة كبيرة'); return false; }
 }
 
 let S = load();
@@ -445,15 +446,15 @@ function viewSetup(){
     <div id="kidsedit">
       ${S.kids.length ? S.kids.map((k, i) => `
         <div class="krow" data-kid="${k.id}">
-          <button class="avatarwrap" data-act="photo" data-kid="${k.id}" title="حط صورة">
+          <label class="avatarwrap" for="photopick" data-act="photolabel" data-kid="${k.id}" title="حط صورة">
             ${avatarHtml(k, 'sm')}
             <span class="cambadge"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>
-          </button>
+          </label>
           <input type="text" class="kn" data-act="rename" data-kid="${k.id}" value="${esc(k.name)}" placeholder="اسم الولد" style="background:transparent;border:0;font-weight:800;font-size:17px;padding:6px 4px" />
           <button class="btn sm" data-act="sex" data-kid="${k.id}">${k.sex === 'f' ? 'بنت' : 'ولد'}</button>
           <button class="btn sm danger" data-act="delkid" data-kid="${k.id}">مسح</button>
           <div class="krowbtns">
-            <button class="photobtn" data-act="photo" data-kid="${k.id}"><span class="pico"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>${k.img ? 'تغيير الصورة' : 'صورة'}</button>
+            <label class="photobtn" for="photopick" data-act="photolabel" data-kid="${k.id}"><span class="pico"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>${k.img ? 'تغيير الصورة' : 'صورة'}</label>
             ${k.img ? `<button class="btn sm ghost" data-act="delphoto" data-kid="${k.id}">شيل الصورة</button>` : ''}
             <div class="examfield">
               <span class="elbl">الدرجة النهائية في الامتحان</span>
@@ -507,13 +508,17 @@ function viewPick(){
   <div class="kidgrid">
     ${S.kids.map(k => `
       <div class="kidcard" data-act="pickkid" data-kid="${k.id}" role="button" tabindex="0">
-        <button class="cardphoto" data-act="photo" data-kid="${k.id}" aria-label="تغيير الصورة" title="تغيير الصورة">
+        <label class="cardphoto" for="photopick" data-act="photolabel" data-kid="${k.id}" aria-label="تغيير الصورة" title="تغيير الصورة">
           ${avatarHtml(k)}
           <span class="cambadge big"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>
-        </button>
+        </label>
         <div class="name">${esc(k.name)}</div>
         <div class="go">كوين النهاردة ${ar(coinsOf(k.id, ymd(new Date())))}<br>مكافأة الأسبوع ${ar(money(weekCoins(k.id) * S.settings.coin))} ج.م</div>
         ${examOf(k) ? `<div class="exambadge">الدرجة النهائية ${ar(examOf(k).score)} من ${ar(examOf(k).max)}</div>` : ''}
+        <div class="cardacts">
+          <label class="minibtn" for="photopick" data-act="photolabel" data-kid="${k.id}"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg>${k.img ? 'تغيير الصورة' : 'صورة'}</label>
+          ${k.img ? `<button class="minibtn ghost" data-act="delphoto" data-kid="${k.id}">شيل الصورة</button>` : ''}
+        </div>
       </div>`).join('')}
     <button class="kidcard addcard" data-act="go" data-route="setup">
       <span class="plus">+</span>
@@ -579,6 +584,7 @@ function viewToday(){
     <div class="who">
       <h2>${esc(kid.name)}</h2>
       <div class="sub">${isToday ? 'النهاردة' : 'يوم'} ${WEEKDAYS[d.getDay()]} ${ar(d.getDate())} ${MONTHS[d.getMonth()]} ${ar(d.getFullYear())}${hijri(d) ? ' · ' + hijri(d) : ''}</div>
+      <label class="herophoto" for="photopick" data-act="photolabel" data-kid="${kid.id}"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg>${kid.img ? 'تغيير الصورة' : 'حط صورة'}</label>
 
     </div>
     <div class="coinbox">
@@ -865,32 +871,106 @@ function render(){
 
 /* ---------- أحداث ---------- */
 const photoInput = document.createElement('input');
-photoInput.type = 'file'; photoInput.accept = 'image/*'; photoInput.style.display = 'none';
+photoInput.type = 'file'; photoInput.accept = 'image/*'; photoInput.id = 'photopick';
+photoInput.setAttribute('aria-hidden', 'true');
+photoInput.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden';
 document.body.appendChild(photoInput);
-photoInput.addEventListener('change', () => {
-  const f = photoInput.files && photoInput.files[0];
-  photoInput.value = '';
+function handlePhotoFile(f){
   if (!f || !pendingPhotoFor) return;
   const kid = kidById(pendingPhotoFor);
   if (!kid) return;
-  const reader = new FileReader();
-  reader.onload = () => {
+  const nm = f.name || 'ملف';
+  const ext = (nm.split('.').pop() || '').toLowerCase();
+  const isHeic = f.type === 'image/heic' || f.type === 'image/heif' || ext === 'heic' || ext === 'heif';
+  const looksImage = /^image\//.test(f.type || '') || /^(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/.test(ext);
+  if (!looksImage){ console.warn('[photo] مش صورة:', nm, f.type); toast('ده مش ملف صورة — اختاري صورة'); return; }
+  if (f.size > 30 * 1024 * 1024){ console.warn('[photo] كبيرة جدًا:', f.size); toast('الصورة كبيرة جدًا — اختاري صورة أصغر'); return; }
+  toast('بيتم تحميل الصورة…');
+
+  const LIMIT = 380 * 1024;
+  let storageFail = false;
+  function drawSquare(src, w, h){
+    const OUT = 400;
+    const side = Math.min(w, h);
+    const cv = document.createElement('canvas');
+    cv.width = OUT; cv.height = OUT;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(src, (w - side) / 2, (h - side) / 2, side, side, 0, 0, OUT, OUT);
+    let q = 0.82;
+    let data = cv.toDataURL('image/jpeg', q);
+    while (data.length > LIMIT && q > 0.4){ q = Math.round((q - 0.1) * 100) / 100; data = cv.toDataURL('image/jpeg', q); }
+    if (data.length > LIMIT){
+      const cv2 = document.createElement('canvas'); cv2.width = 300; cv2.height = 300;
+      cv2.getContext('2d').drawImage(cv, 0, 0, 300, 300);
+      data = cv2.toDataURL('image/jpeg', 0.7);
+    }
+    return data;
+  }
+  function saveIt(data){
+    const prev = kid.img || '';
+    kid.img = data;
+    const okSave = save();
+    let stored = false;
+    try {
+      const st = JSON.parse(localStorage.getItem(KEY) || '{}');
+      const kk = (st.kids || []).find(x => x.id === kid.id);
+      stored = !!(kk && kk.img && kk.img.length > 100);
+    } catch(e){ console.warn('[photo] فحص التخزين فشل:', e && e.message); }
+    if (!okSave || !stored){
+      kid.img = prev;
+      storageFail = true;
+      console.warn('[photo] الصورة مش اتخزنت — الحجم:', data.length, 'okSave:', okSave, 'stored:', stored);
+      toast('الصورة مش اتخزنت — جرّبي صورة أصغر');
+      render();
+      return false;
+    }
+    console.log('[photo] اتحفظت:', kid.name, Math.round(data.length / 1024) + 'KB');
+    toast('اتحفظت صورة ' + kid.name);
+    render();
+    return true;
+  }
+  const viaBitmap = () => new Promise((res) => {
+    if (!('createImageBitmap' in window)) return res(false);
+    createImageBitmap(f).then((bmp) => {
+      try { res(saveIt(drawSquare(bmp, bmp.width, bmp.height))); }
+      catch(e){ console.warn('[photo] canvas من bitmap فشل:', e && e.message); res(false); }
+    }).catch((e) => { console.warn('[photo] createImageBitmap فشل:', e && e.message); res(false); });
+  });
+  const viaImg = () => new Promise((res) => {
+    let url;
+    try { url = URL.createObjectURL(f); }
+    catch(e){ console.warn('[photo] objectURL فشل:', e && e.message); return res(false); }
     const img = new Image();
+    const done = (v) => { try { URL.revokeObjectURL(url); } catch(e){} res(v); };
     img.onload = () => {
-      const side = Math.min(img.width, img.height);
-      const cv = document.createElement('canvas');
-      const OUT = 400;
-      cv.width = OUT; cv.height = OUT;
-      const ctx = cv.getContext('2d');
-      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, OUT, OUT);
-      try { kid.img = cv.toDataURL('image/jpeg', 0.8); }
-      catch(e){ toast('الصورة دي مش بتقرأ — جرّب صورة تانية'); return; }
-      save(); toast('اتحفظت صورة ' + kid.name); render();
+      try { done(saveIt(drawSquare(img, img.naturalWidth || img.width, img.naturalHeight || img.height))); }
+      catch(e){ console.warn('[photo] canvas فشل:', e && e.message); done(false); }
     };
-    img.onerror = () => toast('الصورة دي مش بتقرأ — جرّب صورة تانية');
-    img.src = reader.result;
-  };
-  reader.readAsDataURL(f);
+    img.onerror = () => { console.warn('[photo] الصيغة مش مدعومة في المتصفح:', nm, f.type); done(false); };
+    img.src = url;
+  });
+  (async () => {
+    let ok = await viaBitmap();
+    if (!ok && !storageFail) ok = await viaImg();
+    if (!ok && storageFail){
+      toast('الصورة مش اتخزنت — المساحة مليانة، امسحي صورة قديمة أو جرّبي صورة أصغر');
+      return;
+    }
+    if (!ok){
+      console.warn('[photo] كل طرق القراءة فشلت:', nm, f.type, f.size);
+      toast(isHeic
+        ? 'صيغة HEIC مش مدعومة في المتصفح — حوّليها JPG من إعدادات الكاميرا أو اختاري صورة JPG'
+        : 'الصورة مش مقروءة — جرّبي صورة تانية (JPG أو PNG)');
+    }
+  })();
+}
+/* تفويض على document: أي input للصور بيتعامل معاه من هنا، حتى لو الصفحة اترسمت من جديد */
+document.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (!el || el.id !== 'photopick') return;
+  const f = el.files && el.files[0];
+  el.value = '';
+  handlePhotoFile(f);
 });
 
 document.addEventListener('click', (ev) => {
@@ -982,6 +1062,7 @@ document.addEventListener('click', (ev) => {
     if (k){ k.sex = k.sex === 'f' ? 'm' : 'f'; save(); render(); }
     return;
   }
+  if (act === 'photolabel'){ pendingPhotoFor = kid; return; }
   if (act === 'photo'){ pendingPhotoFor = kid; photoInput.click(); return; }
   if (act === 'delphoto'){
     const k = kidById(kid); if (k){ k.img = ''; save(); render(); } return;
