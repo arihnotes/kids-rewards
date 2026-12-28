@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.23';
+const VER = '2026.12.28.24';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -812,7 +812,7 @@ function viewSettings(){
       <div class="field"><label>كتم الأذان<span class="hint">الإشعار بيفضل يظهر من غير صوت</span></label>
         <div class="switch ${S.settings.prayer.mute ? 'on' : ''}" data-act="prayerMute"><i></i></div></div>
       <div class="row"><button class="btn sm" data-act="adhanTest" data-name="full">جرّب الأذان الكامل</button><button class="btn sm" data-act="adhanTest" data-name="short">جرّب القصير</button></div>
-      <div class="note">الأذان الكامل ملف mp3 في التطبيق (٣:٠٣ دقايق) وبيشتغل من غير نت بعد أول تحميل.</div>
+      <div class="note">الأذان الكامل (٣:٠٣ دقايق) بيتحمّل جوه التطبيق أول مرة، وبعد كده بيشتغل من غير نت.</div>
     </div>
 
     <div class="panel">
