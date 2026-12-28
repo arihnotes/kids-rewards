@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.21';
+const VER = '2026.12.28.23';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -286,15 +286,31 @@ const Sound = {
   loadAdhanFull(){
     if (this.adhanFullTried) return Promise.resolve(this.adhanFullBuf);
     this.adhanFullTried = true;
-    const names = ['azan-full-16.mp3', 'azan-full-v1.mp3', 'azan-full.mp3'];
-    const tryNext = (i) => {
-      if (i >= names.length) return Promise.resolve(null);
-      return fetch(names[i]).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
-        .then(b => new Promise((res, rej) => this.ctx.decodeAudioData(b, res, rej)))
-        .then(buf => { this.adhanFullBuf = buf; return buf; })
-        .catch(() => tryNext(i + 1));
+    const ctx = this.ctx;
+    const decode = (b) => new Promise((res, rej) => ctx.decodeAudioData(b, res, rej));
+    const fromFile = (u) => fetch(u).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(decode);
+    /* الأذان الكامل مقسّم ٤ أجزاء نصية في الريبو (كل جزء < ٢٥٦ ك.ب) وبيتجمع هنا وقت التشغيل */
+    const fromJs = async () => {
+      if (window.KIDS_ADHAN_FULL) return decode(await (await fetch(window.KIDS_ADHAN_FULL)).arrayBuffer());
+      const total = 4;
+      let b64 = '';
+      for (let i = 1; i <= total; i++){
+        const r = await fetch('adhan-p' + i + '.js', { cache: 'force-cache' });
+        if (!r.ok) throw new Error('part ' + i + ' ' + r.status);
+        const txt = await r.text();
+        const m = txt.match(/'([A-Za-z0-9+/=]+)'/);
+        if (!m) throw new Error('bad part ' + i);
+        b64 += m[1];
+      }
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return decode(arr.buffer);
     };
-    return tryNext(0);
+    return fromFile('adhan-full.mp3')
+      .catch(() => fromJs())
+      .then(buf => { this.adhanFullBuf = buf; console.log('[adhan] كامل:', Math.round(buf.duration) + 's'); return buf; })
+      .catch(e => { console.warn('[adhan] الكامل مش متاح:', e && e.message); return null; });
   },
   play(name){
     if (!S.settings.sound) return;
@@ -795,7 +811,8 @@ function viewSettings(){
         </select></div>
       <div class="field"><label>كتم الأذان<span class="hint">الإشعار بيفضل يظهر من غير صوت</span></label>
         <div class="switch ${S.settings.prayer.mute ? 'on' : ''}" data-act="prayerMute"><i></i></div></div>
-      <div class="row"><button class="btn sm" data-act="adhanTest" data-name="short">تجربة القصير</button><button class="btn sm" data-act="adhanTest" data-name="full">تجربة الكامل</button></div>
+      <div class="row"><button class="btn sm" data-act="adhanTest" data-name="full">جرّب الأذان الكامل</button><button class="btn sm" data-act="adhanTest" data-name="short">جرّب القصير</button></div>
+      <div class="note">الأذان الكامل ملف mp3 في التطبيق (٣:٠٣ دقايق) وبيشتغل من غير نت بعد أول تحميل.</div>
     </div>
 
     <div class="panel">
@@ -1247,6 +1264,14 @@ document.addEventListener('change', (ev) => {
   handlePhotoFile(f);
 });
 
+let adhanWarmed = false;
+function warmAdhanOnce(){
+  if (adhanWarmed) return;
+  adhanWarmed = true;
+  try { if (S.settings.prayer && S.settings.prayer.adhan === 'full' && S.settings.sound){ Sound.init(); Sound.loadAdhanFull(); } } catch(e){}
+}
+document.addEventListener('click', () => warmAdhanOnce(), { once: true });
+
 document.addEventListener('click', (ev) => {
   const btn = ev.target.closest('[data-act]');
   if (!btn) return;
@@ -1266,7 +1291,8 @@ document.addEventListener('click', (ev) => {
   }
   if (act === 'test'){ Sound.play(btn.dataset.name); return; }
   if (act === 'adhanTest'){
-    if (btn.dataset.name === 'full') Sound.play('adhanFull'); else Sound.play('adhanShort');
+    if (btn.dataset.name === 'full'){ Sound.init(); Sound.loadAdhanFull(); Sound.play('adhanFull'); }
+    else Sound.play('adhanShort');
     return;
   }
   if (act === 'adhanPlay'){
