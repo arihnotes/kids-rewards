@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.14';
+const VER = '2026.12.28.15';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -435,12 +435,17 @@ function viewSetup(){
     <div id="kidsedit">
       ${S.kids.length ? S.kids.map((k, i) => `
         <div class="krow" data-kid="${k.id}">
-          ${avatarHtml(k, 'sm')}
+          <button class="avatarwrap" data-act="photo" data-kid="${k.id}" title="حط صورة">
+            ${avatarHtml(k, 'sm')}
+            <span class="cambadge"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>
+          </button>
           <input type="text" class="kn" data-act="rename" data-kid="${k.id}" value="${esc(k.name)}" placeholder="اسم الولد" style="background:transparent;border:0;font-weight:800;font-size:17px;padding:6px 4px" />
           <button class="btn sm" data-act="sex" data-kid="${k.id}">${k.sex === 'f' ? 'بنت' : 'ولد'}</button>
-          <button class="btn sm" data-act="photo" data-kid="${k.id}">${k.img ? 'تغيير الصورة' : 'صورة'}</button>
-          ${k.img ? `<button class="btn sm" data-act="delphoto" data-kid="${k.id}">شيل</button>` : ''}
           <button class="btn sm danger" data-act="delkid" data-kid="${k.id}">مسح</button>
+          <div class="krowbtns">
+            <button class="photobtn" data-act="photo" data-kid="${k.id}"><span class="pico"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>${k.img ? 'تغيير الصورة' : 'صورة'}</button>
+            ${k.img ? `<button class="btn sm ghost" data-act="delphoto" data-kid="${k.id}">شيل الصورة</button>` : ''}
+          </div>
         </div>`).join('') : `<div class="empty">لسه مفيش أسماء — اكتب أول اسم تحت.</div>`}
     </div>
     <div class="row" style="margin-top:16px">
@@ -483,11 +488,14 @@ function viewPick(){
   </div>
   <div class="kidgrid">
     ${S.kids.map(k => `
-      <button class="kidcard" data-act="pickkid" data-kid="${k.id}">
-        ${avatarHtml(k)}
+      <div class="kidcard" data-act="pickkid" data-kid="${k.id}" role="button" tabindex="0">
+        <button class="cardphoto" data-act="photo" data-kid="${k.id}" aria-label="تغيير الصورة" title="تغيير الصورة">
+          ${avatarHtml(k)}
+          <span class="cambadge big"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg></span>
+        </button>
         <div class="name">${esc(k.name)}</div>
         <div class="go">كوين النهاردة ${ar(coinsOf(k.id, ymd(new Date())))}<br>مكافأة الأسبوع ${ar(money(weekCoins(k.id) * S.settings.coin))} ج.م</div>
-      </button>`).join('')}
+      </div>`).join('')}
     <button class="kidcard addcard" data-act="go" data-route="setup">
       <span class="plus">+</span>
       <div class="name" style="font-size:17px">${S.kids.length ? 'تعديل الأسماء' : 'ابدأ بكتابة الأسماء'}</div>
@@ -850,10 +858,11 @@ photoInput.addEventListener('change', () => {
     img.onload = () => {
       const side = Math.min(img.width, img.height);
       const cv = document.createElement('canvas');
-      cv.width = 256; cv.height = 256;
+      const OUT = 400;
+      cv.width = OUT; cv.height = OUT;
       const ctx = cv.getContext('2d');
-      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
-      try { kid.img = cv.toDataURL('image/jpeg', 0.82); }
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, OUT, OUT);
+      try { kid.img = cv.toDataURL('image/jpeg', 0.8); }
       catch(e){ toast('الصورة دي مش بتقرأ — جرّب صورة تانية'); return; }
       save(); toast('اتحفظت صورة ' + kid.name); render();
     };
