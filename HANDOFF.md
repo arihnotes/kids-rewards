@@ -9,9 +9,9 @@ Everything a new agent needs to continue this work without asking the user to st
 | Repo (public, no token needed to read/clone) | https://github.com/arihnotes/kids-rewards |
 | Live app | https://arihnotes.github.io/kids-rewards/app/ |
 | Root URL (redirect only) | https://arihnotes.github.io/kids-rewards/ → `app/` |
-| Current version | `VER = '2026.12.29.1'` (in `app/app.js`) |
-| Current service worker cache | `stars-home-v29` (in `app/sw.js`) |
-| Local working copy (agent workspace box) | `/workspace/kids2/` — `app/` inside it is the deployed mirror |
+| Current version | `VER = '2026.12.29.3'` (in `app/app.js`) |
+| Current service worker cache | `stars-home-v31` (in `app/sw.js`) |
+| Local working copy (agent workspace box) | `/workspace/kids-rewards/` (git clone) and `/workspace/work/` — `app/` in the second is the test mirror; `node_modules` + `verify.js` there drive puppeteer tests, screenshots in `/workspace/work/shots2/` |
 
 Repo layout:
 
@@ -66,7 +66,7 @@ Every change that touches `app.js`, `audio.js` or the CSS must bump **all** of:
 
 Her phone keeps stale caches otherwise. Never clear her localStorage as a "fix" — that destroys the kids' data.
 
-## 4. What the app does (state as of VER 2026.12.29.1)
+## 4. What the app does (state as of VER 2026.12.29.3)
 
 Single-page, offline-capable, Arabic RTL, no accounts, no email, no server. All data in `localStorage['stars-home-v1']`.
 
@@ -121,6 +121,11 @@ Useful scripts in `/workspace/kids2/`: `pin_test.js` (PIN + merge migration), `p
 After editing `/workspace/kids2/app.js|index.html|sw.js|audio.js`, copy into the mirror before deploying: `cp app.js index.html sw.js audio.js app/`.
 
 ## 8. Last two changes
+
+**VER 2026.12.29.3 — revert of the rejected .2 (29 Dec 2026, ~18:00 EET)**
+- Her words: «لأ رجعه زي ما كان قبل اخر تعديل». VER 2026.12.29.2 (lock screen stopped hiding `#app`, «التطبيق مقفول» badge, global error card, render/sound try-catch) was **rejected by the user and rolled back the same evening**.
+- `.3` is **byte-for-byte the `.1` code** (`git show a91de4c:app/{app.js,index.html,sw.js}`) with only the three release numbers changed: `VER = '2026.12.29.3'`, `?v=2026.12.29.3` on both script tags, `CACHE = 'stars-home-v31'`. Nothing else differs — do not re-apply the `.2` hardening without her explicit ask.
+- Why it was rolled back: the «black screen» she reported was the PIN lock screen (verified by reproducing it in the live app where a test PIN was set), not a crash, and she wants the app exactly as it was. If a real crash ever shows up, get her approval before changing anything.
 
 **VER 2026.12.29.1 — adhan removed + richer light theme (29 Dec 2026)**
 - Adhan deleted end-to-end (audio buffers, loader, settings select «صوت الأذان», mute switch, both test buttons, About attribution, in-app playback on the prayer alert). Prayer alert keeps the OS notification and only a «تم» button. Reward sounds untouched.
