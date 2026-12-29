@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.28.27';
+const VER = '2026.12.29.1';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -349,8 +349,7 @@ let justSaved = null;
 /* ---------- الصوت ---------- */
 const Sound = {
   ctx: null, bufs: {}, loading: null, pending: [],
-  names: ['right','wrong','done','adhanShort'],
-  adhanFullBuf: null, adhanFullTried: false,
+  names: ['right','wrong','done'],
   init(){
     if (!this.ctx){
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -398,47 +397,12 @@ const Sound = {
     if (name === 'right'){ [523,659,784,1047].forEach((f,i) => this.tone(f, i*0.08, 0.26, 'triangle', 0.16)); }
     else if (name === 'wrong'){ this.tone(311, 0, 0.32, 'sine', 0.18); this.tone(233, 0.18, 0.42, 'sine', 0.16); }
     else if (name === 'done'){ [523,659,784,1047,1319].forEach((f,i) => this.tone(f, i*0.11, 0.4, 'triangle', 0.15)); }
-    else if (name === 'adhanShort'){ [440,554,659,554,440].forEach((f,i) => this.tone(f, i*1.1, 1.0, 'sine', 0.12)); }
     else { [440,554,659].forEach((f,i) => this.tone(f, i*1.2, 1.2, 'sine', 0.11)); }
-  },
-  loadAdhanFull(){
-    if (this.adhanFullTried) return Promise.resolve(this.adhanFullBuf);
-    this.adhanFullTried = true;
-    const ctx = this.ctx;
-    const decode = (b) => new Promise((res, rej) => ctx.decodeAudioData(b, res, rej));
-    const fromFile = (u) => fetch(u).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(decode);
-    /* الأذان الكامل مقسّم ٤ أجزاء نصية في الريبو (كل جزء < ٢٥٦ ك.ب) وبيتجمع هنا وقت التشغيل */
-    const fromJs = async () => {
-      if (window.KIDS_ADHAN_FULL) return decode(await (await fetch(window.KIDS_ADHAN_FULL)).arrayBuffer());
-      const total = 4;
-      let b64 = '';
-      for (let i = 1; i <= total; i++){
-        const r = await fetch('adhan-p' + i + '.js', { cache: 'force-cache' });
-        if (!r.ok) throw new Error('part ' + i + ' ' + r.status);
-        const txt = await r.text();
-        const m = txt.match(/'([A-Za-z0-9+/=]+)'/);
-        if (!m) throw new Error('bad part ' + i);
-        b64 += m[1];
-      }
-      const bin = atob(b64);
-      const arr = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      return decode(arr.buffer);
-    };
-    return fromFile('adhan-full.mp3')
-      .catch(() => fromJs())
-      .then(buf => { this.adhanFullBuf = buf; console.log('[adhan] كامل:', Math.round(buf.duration) + 's'); return buf; })
-      .catch(e => { console.warn('[adhan] الكامل مش متاح:', e && e.message); return null; });
   },
   play(name){
     if (!S.settings.sound) return;
     const ctx = this.init();
     if (!ctx) return;
-    if (name === 'adhanFull'){
-      if (this.adhanFullBuf){ this.playBuffer(this.adhanFullBuf); return; }
-      this.loadAdhanFull().then(buf => { if (buf) this.playBuffer(buf); else this.play('adhanShort'); });
-      return;
-    }
     const buf = this.bufs[name];
     if (buf){ this.playBuffer(buf); return; }
     if (!(window.KIDS_AUDIO && window.KIDS_AUDIO[name])){ this.synth(name); return; }
@@ -954,22 +918,13 @@ function viewSettings(){
         <button class="btn sm" data-act="useMyLocation">استخدم موقعي</button></div>
       <div class="field"><label>إشعارات الصلاة<span class="hint">إشعار النظام (لو التطبيق مفتوح أو في الخلفية)</span></label>
         <div class="switch ${S.settings.prayer.notify ? 'on' : ''}" data-act="prayerNotify"><i></i></div></div>
-      <div class="field"><label>صوت الأذان</label>
-        <select data-set="prayerAdhan">
-          <option value="short" ${S.settings.prayer.adhan !== 'full' ? 'selected' : ''}>تنبيه قصير</option>
-          <option value="full" ${S.settings.prayer.adhan === 'full' ? 'selected' : ''}>أذان كامل</option>
-        </select></div>
-      <div class="field"><label>كتم الأذان<span class="hint">الإشعار بيفضل يظهر من غير صوت</span></label>
-        <div class="switch ${S.settings.prayer.mute ? 'on' : ''}" data-act="prayerMute"><i></i></div></div>
-      <div class="row"><button class="btn sm" data-act="adhanTest" data-name="full">جرّب الأذان الكامل</button><button class="btn sm" data-act="adhanTest" data-name="short">جرّب القصير</button></div>
-      <div class="note">الأذان الكامل (٣:٠٣ دقايق) بيتحمّل جوه التطبيق أول مرة، وبعد كده بيشتغل من غير نت.</div>
+      <div class="note">الإشعار بييجي بصوت النظام العادي، من غير أي أذان جوه التطبيق.</div>
     </div>
 
     <div class="panel">
       <h3><span class="dot"></span>عن التطبيق</h3>
       <div class="note" style="margin-top:0">${esc(APP_NAME)} — جدول مهام ومكافآت للأولاد. كل البيانات على الجهاز، مفيش سيرفر ومفيش تسجيل.</div>
       <div class="note">مواقيت الصلاة: حساب فلكي على الجهاز، طريقة الهيئة المصرية العامة للمساحة، توقيت Africa/Cairo. النتيجة تقريبية ±دقيقتين.</div>
-      <div class="note">تسجيل الأذان: Adhan wiki.oga — Jarih — CC BY-SA 3.0 · Azan.ogg — Andrewler — CC BY-SA 4.0 — عبر ويكيميديا كومنز</div>
       <div class="note">الإصدار ${ar(VER)}</div>
       <div style="height:1px;background:var(--line);margin:16px 0"></div>
       <h3 style="font-size:15px;color:var(--bad)"><span class="dot" style="background:var(--bad)"></span>منطقة خطرة — مسح نهائي</h3>
@@ -1023,12 +978,10 @@ function showPrayerAlert(label, mins){
     <div class="ptitle">حان الآن وقت صلاة ${label}</div>
     <div class="psub">${fmtHM(mins)} · ${esc(pr.city || '')}</div>
     <div class="row" style="margin-top:12px; justify-content:center">
-      <button class="btn primary" data-act="adhanPlay">تشغيل الأذان</button>
-      <button class="btn" data-act="closeAlert">تم</button>
+      <button class="btn primary" data-act="closeAlert">تم</button>
     </div>
   </div>`;
   document.body.appendChild(el);
-  if (!pr.mute) Sound.play(pr.adhan === 'full' ? 'adhanFull' : 'adhanShort');
 }
 function checkPrayer(){
   const pr = S.settings.prayer;
@@ -1525,14 +1478,6 @@ document.addEventListener('change', (ev) => {
   handlePhotoFile(f);
 });
 
-let adhanWarmed = false;
-function warmAdhanOnce(){
-  if (adhanWarmed) return;
-  adhanWarmed = true;
-  try { if (S.settings.prayer && S.settings.prayer.adhan === 'full' && S.settings.sound){ Sound.init(); Sound.loadAdhanFull(); } } catch(e){}
-}
-document.addEventListener('click', () => warmAdhanOnce(), { once: true });
-
 document.addEventListener('click', (ev) => {
   const k = ev.target.closest('[data-pin]');
   if (!k) return;
@@ -1565,19 +1510,8 @@ document.addEventListener('click', (ev) => {
     return;
   }
   if (act === 'test'){ Sound.play(btn.dataset.name); return; }
-  if (act === 'adhanTest'){
-    if (btn.dataset.name === 'full'){ Sound.init(); Sound.loadAdhanFull(); Sound.play('adhanFull'); }
-    else Sound.play('adhanShort');
-    return;
-  }
-  if (act === 'adhanPlay'){
-    const pr = S.settings.prayer || {};
-    if (pr.adhan === 'full') Sound.play('adhanFull'); else Sound.play('adhanShort');
-    return;
-  }
   if (act === 'closeAlert'){ const a = document.querySelector('.palert'); if (a) a.remove(); return; }
   if (act === 'prayerToggle'){ S.settings.prayer.on = !S.settings.prayer.on; save(); render(); return; }
-  if (act === 'prayerMute'){ S.settings.prayer.mute = !S.settings.prayer.mute; save(); render(); return; }
   if (act === 'prayerNotify'){
     if (S.settings.prayer.notify){ S.settings.prayer.notify = false; save(); render(); return; }
     if (!('Notification' in window)){ toast('الجهاز/المتصفح ده مش بيدعم إشعارات النظام'); return; }
@@ -1863,7 +1797,6 @@ document.addEventListener('change', (ev) => {
     if (c){ S.settings.prayer.city = c[0]; S.settings.prayer.lat = c[1]; S.settings.prayer.lng = c[2]; save(); render(); }
     return;
   }
-  if (key === 'prayerAdhan'){ S.settings.prayer.adhan = el.value === 'full' ? 'full' : 'short'; save(); render(); return; }
   const val = parseNum(el.value);
   if (key === 'weekStart') S.settings.weekStart = parseInt(el.value, 10);
   else S.settings[key] = Math.max(0, val);
