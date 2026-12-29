@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.29.2';
+const VER = '2026.12.29.3';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -1008,7 +1008,6 @@ function tickPrayerCard(){
 
 /* ---------- رسم ---------- */
 function render(){
-  try {
   document.body.classList.toggle('light', S.settings.theme === 'light');
   const meta = document.querySelector('meta[name=theme-color]');
   if (meta) meta.setAttribute('content', S.settings.theme === 'light' ? '#f4f5fc' : '#080d1c');
@@ -1026,11 +1025,6 @@ function render(){
   if (focusId){
     const el = document.querySelector(`[data-act="${focusId[0]}"][data-kid="${focusId[1]}"]`);
     if (el && el.focus) { el.focus(); if (el.setSelectionRange) { const n = el.value.length; el.setSelectionRange(n, n); } }
-  }
-  } catch(e){
-    /* لو الرسم فشل لأي سبب: مفيش شاشة سودا — كارت مقروء بدل تطبيق فاضي */
-    console.warn('[render]', e);
-    if (window.__appFatal) window.__appFatal('رسم الشاشة: ' + ((e && e.message) || e));
   }
 }
 
@@ -1138,7 +1132,6 @@ function pinDotsHtml(){
   return '<div class="pindots">' + [0,1,2,3].map(() => '<i></i>').join('') + '</div>';
 }
 function showLock(){
-  if (!pinSet()) return;              /* مفيش رقم سري = مفيش قفل */
   const old = document.getElementById('lockscreen');
   if (old) old.remove();
   const box = document.createElement('div');
@@ -1147,8 +1140,7 @@ function showLock(){
   box.innerHTML = `<div class="lockcard">
     <div class="locklogo">${LOGO}</div>
     <h2>${esc(APP_NAME)}</h2>
-    <div class="locktag">التطبيق مقفول</div>
-    <p id="lockmsg">اكتبي الرقم السري اللي اخترتيه</p>
+    <p id="lockmsg">اكتبي الرقم السري</p>
     ${pinDotsHtml()}
     <div class="keypad" id="keypad">
       ${['1','2','3','4','5','6','7','8','9'].map(d => `<button class="key" data-pin="${d}">${ar(d)}</button>`).join('')}
@@ -1158,6 +1150,7 @@ function showLock(){
     </div>
   </div>`;
   document.body.appendChild(box);
+  document.getElementById('app').style.visibility = 'hidden';
 }
 function hideLock(){
   const box = document.getElementById('lockscreen');
@@ -1701,14 +1694,15 @@ document.addEventListener('click', (ev) => {
       card.classList.add(after === v ? (v === 1 ? 'pop' : v === -1 ? 'shake' : 'pop') : 'pop');
     }
     if (after === v){
-      try { if (v === 1) Sound.play('right'); else if (v === -1) Sound.play('wrong'); } catch(e){ console.warn('[sound]', e); }
+      if (v === 1) Sound.play('right');
+      else if (v === -1) Sound.play('wrong');
     }
     recomputePenalties();
     save();
     render();
     const p = dayProgress(kidId, viewDate);
     if (v === 1 && p.total && p.done === p.total && before !== 1){
-      setTimeout(() => { try { Sound.play('done'); celebrate('مبروك! خلّصت كل مهام اليوم'); } catch(e){ console.warn('[celebrate]', e); } }, 260);
+      setTimeout(() => { Sound.play('done'); celebrate('مبروك! خلّصت كل مهام اليوم'); }, 260);
     }
     return;
   }
@@ -1810,8 +1804,7 @@ document.addEventListener('change', (ev) => {
 });
 
 /* ---------- تشغيل ---------- */
-render();
-if (pinSet()) showLock();
+if (pinSet()) showLock(); else render();
 if ('serviceWorker' in navigator){
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').then(reg => {
