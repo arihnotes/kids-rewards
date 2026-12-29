@@ -1,0 +1,139 @@
+# HANDOFF — «نجوم البيت» (kids rewards app)
+
+Everything a new agent needs to continue this work without asking the user to start over.
+
+## 1. Where things live
+
+| Thing | Value |
+| --- | --- |
+| Repo (public, no token needed to read/clone) | https://github.com/arihnotes/kids-rewards |
+| Live app | https://arihnotes.github.io/kids-rewards/app/ |
+| Root URL (redirect only) | https://arihnotes.github.io/kids-rewards/ → `app/` |
+| Current version | `VER = '2026.12.29.1'` (in `app/app.js`) |
+| Current service worker cache | `stars-home-v29` (in `app/sw.js`) |
+| Local working copy (agent workspace box) | `/workspace/kids2/` — `app/` inside it is the deployed mirror |
+
+Repo layout:
+
+```
+/                index.html (redirect to app/), sw.js (self-unregistering SW killer),
+                 README.md, styles.css, app.js, audio.js, manifest.webmanifest, icon.svg  ← OLD app, not used
+/app/            THE LIVE APP: index.html, app.js, audio.js, sw.js, manifest.webmanifest, icon.svg
+/app/adhan-p1..p4.js  ← leftovers from the removed adhan feature (unused, not in SW cache, safe to delete)
+```
+
+The root files are the previous generation of the app. Only `app/` matters. Do not edit root files.
+
+## 2. How to publish
+
+GitHub Pages serves the repo's `main` branch automatically; there is **no build step**. Deploy = commit the changed file(s) to `main`, wait ~30–90 s for the Pages build, then verify.
+
+### Route A — GitHub web editor (what has been used; needs the signed-in cloud browser, no token)
+
+1. `tools cloud_browser_scheduler acquire --url "https://github.com/arihnotes/kids-rewards/edit/main/app/app.js" --task-description "…"`
+2. For each file: `navigate` to `https://github.com/arihnotes/kids-rewards/edit/main/app/<file>` → `cloud_browser find "file contents editor"` (take the `textbox` ref) → `cloud_browser form-input --ref <ref> --value-file /workspace/kids2/app/<file>` → click «Commit changes…» → wait 2–3 s → click the dialog's «Commit changes» → poll `execute-js "return location.pathname"` until it becomes `/…/blob/main/app/<file>`.
+3. A commit sometimes takes 20–40 s to land; re-poll before assuming failure. If the editor still shows `/edit/`, re-open the commit dialog and click the confirm button again.
+4. Do **not** trust reading the editor back: CodeMirror virtualizes `.cm-content`, so a correct 95 KB file reads back as ~2 KB. Verify by committing and comparing md5 of `https://raw.githubusercontent.com/arihnotes/kids-rewards/main/app/<file>` against the local file.
+5. New files: `https://github.com/arihnotes/kids-rewards/new/main?filename=<path>`.
+6. Binary uploads through the web upload page fail (HTTP 400 at commit for mp3 ≥ ~350 KB). Text files up to ~100 KB are fine.
+
+### Route B — clone + push (needs a GitHub token/PAT the user supplies)
+
+```bash
+git clone https://github.com/arihnotes/kids-rewards.git
+cd kids-rewards
+# edit app/*, then
+git commit -am "…" && git push        # requires a PAT or cached credential
+```
+
+Reading/cloning works anonymously (repo is public). Pushing does not: no credential for this repo is stored in the agent environment. Ask the user for a fine-grained PAT if Route B is preferred.
+
+### Verification after every deploy
+
+```bash
+curl -s "https://arihnotes.github.io/kids-rewards/app/index.html?n=$RANDOM" | grep -o "v=2026[0-9.]*"
+curl -s "https://arihnotes.github.io/kids-rewards/app/sw.js?n=$RANDOM"        | grep -o "stars-home-v[0-9]*"
+curl -s "https://arihnotes.github.io/kids-rewards/app/app.js?n=$RANDOM"       | grep -o "VER = '[^']*'"
+```
+
+## 3. Release ritual (mandatory)
+
+Every change that touches `app.js`, `audio.js` or the CSS must bump **all** of:
+
+1. `VER = 'YYYY.MM.DD.N'` in `app/app.js` (also shown in the About panel),
+2. `?v=<same>` on **both** script tags in `app/index.html` (audio.js and app.js),
+3. `const CACHE = 'stars-home-vN'` in `app/sw.js` (and its `SHELL` list `?v=` values).
+
+Her phone keeps stale caches otherwise. Never clear her localStorage as a "fix" — that destroys the kids' data.
+
+## 4. What the app does (state as of VER 2026.12.29.1)
+
+Single-page, offline-capable, Arabic RTL, no accounts, no email, no server. All data in `localStorage['stars-home-v1']`.
+
+- **Kid picker** (`route=pick`): each kid card shows photo/avatar, «كوين النهاردة», and «الرصيد X كوين · Y ج.م» (all-time coins × coin value).
+- **Today screen** (`route=today`, kid chosen): date in Arabic + Hijri, progress ring, prayer times panel (computed on-device, Egyptian General Authority method, Africa/Cairo, default أسيوط), then one card per task with three faces: «أنجز» (+gain), «لم ينجز» (−deduct), «مفيش النهاردة» (skip, no coins).
+- **Marks lock permanently** on first tap (`ALLOW_PARENT_CORRECTION = false`). Coins move once.
+- **Only today is markable.** Past/future days are never openable and never get marks; `viewDate` rolls over after midnight. The «الأسبوع» tab is configuration only (which task happens on which weekday).
+- **Tasks** (default set): 5 prayers, مذاكرة, الاستحمام, قراءة قرآن, حفظ قرآن, «التنظيف وترتيب المكان» (merged from تنظيف + ترتيب المكان by `migrateTasks()` at boot; old marks carried over, done wins over missed, duplicate task id deleted).
+- **Ranking** «الترتيب»: most-committed kids by coins/completion.
+- **Coins & money**: `settings.coin = 0.5` EGP per coin (fixed, do not change), `gain = 1`, `deduct = 1`.
+- **Prayer penalty** (coins, negative): a day counts as "didn't pray" only when *every* prayer mark that day is «لم ينجز» (unmarked days and «مفيش النهاردة» never count). Runs of consecutive missed days are decomposed **week → 3-day → 1-day**: 7 days = −25, 3 days = −10, 1 day = −2, so 4 days = −12 and 11 days = −37. Each segment is charged once; `S.penalties` is recomputed at boot and after every mark, `S.penaltyRemoved` remembers deleted entries so they never come back. Settings panel «خصومات الصلاة» lists them with dates and a «شيل الخصم» button. The charge is posted on the last day of the segment, so a −25 week shows on one day and a balance can go negative.
+- **PIN lock**: 4 digits, stored as PBKDF2-SHA256 (random salt, 120 000 iterations) in `S.security = {v, salt, hash, iter, setAt}` — never plaintext. `showLock()` full-screen Arabic keypad on every open (no bypass), 5 wrong tries = 30 s cooldown, re-locks after 60 s in background. Settings: set / change (asks old) / remove (asks old). Forgot PIN = restore from a backup file, or type «امسح» for a full wipe — there is **no backdoor**. Importing/restoring forces the lock when a PIN exists.
+- **Safety net**: automatic backup before destructive actions, export/import backup file, 30-day trash with undo, typed «امسح» confirmation for the full wipe (never a one-tap reset).
+- **Sounds**: effects only, no speech — `right`, `wrong`, `done` (WebAudio synth + base64 in `audio.js`). No adhan: it was removed by request on 29 Dec 2026 (short alert, full adhan, the 4 base64 parts, the settings controls and the About attribution are all gone; the prayer notification uses the OS notification sound only).
+- **Theme**: dark (default) + light. The light palette was enriched on 29 Dec 2026 (lavender/cyan/peach background, white cards with violet borders, coloured task icons, readable faces). Dark theme untouched.
+- **About panel**: version, prayer-method note, and the «منطقة خطرة» wipe block.
+
+## 5. Data model (`localStorage['stars-home-v1']`)
+
+```js
+{ v:1,
+  settings:{ coin:0.5, gain:1, deduct:1, weekStart:6, sound:true, theme:'dark'|'light',
+             prayer:{on,notify,city,lat,lng,tz, adhan?, mute?},   // adhan/mute are legacy leftovers, ignored
+             prayerPenalty:{on:true} },
+  kids:[{ id, name, sex:'f'|'m', img }],
+  tasks:[{ id, name, icon, days:[0..6] }],
+  log:{ 'YYYY-MM-DD': { kidId: { taskId: 1|-1|2 } } },   // 1 done, -1 missed, 2 skipped
+  penalties:[{ key, kid, date, start, days, coins, label }],
+  penaltyRemoved:[key], trash:[…], security:{…} }
+```
+
+## 6. Rules that came from the user (do not silently change)
+
+1. No seeded/example kid names and no importing old data — she enters real names and photos.
+2. Only today is markable; nothing about past or future days.
+3. All times are 12-hour with ص/م and Arabic-Indic digits.
+4. Marks lock on first tap; coins move once.
+5. Sounds are effects, not speech.
+6. Bump `?v=` and the SW cache name on every JS/audio/CSS change; never clear her localStorage.
+7. Keep the design/layout; she asks for palette changes, not restyling.
+8. Narrow Samsung screen: 4 tabs must fit without clipping; must be readable in light mode.
+9. Prayer times computed on-device and kept offline.
+10. Destructive actions must be typed-confirmed and recoverable (backup + trash + undo).
+
+## 7. Local testing (no deploy needed)
+
+In the workspace box: `cd /workspace/kids2 && python3 -m http.server 8221 --directory /workspace/kids2`
+Then run a puppeteer script against `http://127.0.0.1:8221/` (Chrome at `/usr/bin/google-chrome-stable`, `puppeteer-core` already installed in `/workspace/kids2/node_modules`).
+
+Useful scripts in `/workspace/kids2/`: `pin_test.js` (PIN + merge migration), `pen_test.js` (penalty maths), `noadhan_test.js` (no adhan requests, sounds intact), `light_shots.js` (light theme screenshots), `live_safety_test.js`, `trash_test2.js`, `photofix_test.js`, `version_check.js`.
+
+After editing `/workspace/kids2/app.js|index.html|sw.js|audio.js`, copy into the mirror before deploying: `cp app.js index.html sw.js audio.js app/`.
+
+## 8. Last two changes
+
+**VER 2026.12.29.1 — adhan removed + richer light theme (29 Dec 2026)**
+- Adhan deleted end-to-end (audio buffers, loader, settings select «صوت الأذان», mute switch, both test buttons, About attribution, in-app playback on the prayer alert). Prayer alert keeps the OS notification and only a «تم» button. Reward sounds untouched.
+- Light theme: new palette variables plus `body.light` overrides for tabs, panels, hero, pills, kid cards, task cards, day chips, faces, ranking rows, buttons, badges, switches. Layout unchanged, dark theme unchanged.
+
+**VER 2026.12.28.27 — PIN lock, merged cleaning task, prayer penalties (28 Dec 2026)**
+- 4-digit PIN lock (PBKDF2-SHA256, hashed, no backdoor, forgot = restore backup or typed wipe).
+- `migrateTasks()` merged «تنظيف» + «ترتيب المكان» into «التنظيف وترتيب المكان» keeping old marks.
+- Prayer penalty engine (−2 / −10 / −25, week-first decomposition, removable ledger) and the per-kid balance line in coins + EGP.
+
+## 9. Known leftovers / open items
+
+- `app/adhan-p1..p4.js` are still in the repo but unreferenced and not cached. Safe to delete.
+- GitHub web upload rejects binary files (mp3) at commit; text/base64 only.
+- `README.md` at the repo root still describes the old app; the app itself is documented here.
+- No analytics, no backend, no scheduled jobs. Nothing server-side to maintain.
