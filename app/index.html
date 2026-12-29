@@ -19,10 +19,11 @@
   --glow:0 0 0 1px rgba(255,255,255,.06) inset;
 }
 body.light{
-  --bg:#f4f5fc; --bg2:#e9ecfa; --card:#ffffff; --card2:#f5f6ff; --card3:#eceffd;
-  --text:#1a1f36; --muted:#6b7391; --line:rgba(24,32,70,.10);
-  --shadow:0 16px 36px rgba(40,50,110,.13);
-  --glow:0 0 0 1px rgba(30,40,90,.04) inset;
+  --bg:#eef2ff; --bg2:#e3e9ff; --card:#ffffff; --card2:#f0f4ff; --card3:#e2e9ff;
+  --text:#141a33; --muted:#555d85; --line:rgba(76,86,160,.18);
+  --accent:#6d3df0; --accent2:#0891b2; --gold:#d99400; --good:#0f9d6b; --bad:#d92d52;
+  --shadow:0 16px 36px rgba(58,68,140,.16);
+  --glow:0 0 0 1px rgba(40,50,120,.05) inset;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;min-height:100%}
@@ -41,14 +42,51 @@ body::before{
 }
 body.light::before{
   background:
-    radial-gradient(900px 620px at 88% -12%, rgba(139,92,246,.20), transparent 62%),
-    radial-gradient(760px 520px at 4% 2%, rgba(34,211,238,.16), transparent 58%),
-    radial-gradient(700px 700px at 50% 120%, rgba(255,201,77,.22), transparent 60%);
+    radial-gradient(900px 620px at 88% -12%, rgba(109,61,240,.26), transparent 62%),
+    radial-gradient(760px 520px at 4% 2%, rgba(8,145,178,.24), transparent 58%),
+    radial-gradient(700px 700px at 50% 120%, rgba(255,178,60,.28), transparent 60%),
+    radial-gradient(620px 560px at 100% 100%, rgba(236,72,153,.16), transparent 62%);
 }
 .wrap{position:relative; z-index:1; max-width:1180px; margin:0 auto; padding:16px clamp(12px,2.6vw,30px) 72px}
 button{font:inherit; color:inherit; cursor:pointer; border:0; background:none}
 input,select{font:inherit; color:inherit}
 svg{display:block}
+
+
+/* ---------- الوضع الفاتح: ألوان أغنى بنفس التخطيط ---------- */
+body.light .tabs{background:linear-gradient(180deg,#ffffff,#f2f5ff); border-color:rgba(109,61,240,.18)}
+body.light .tab{color:#4a5280}
+body.light .tab.on{color:#fff}
+body.light .panel{background:linear-gradient(180deg,#ffffff,#f6f8ff); border-color:rgba(109,61,240,.16)}
+body.light .panel h3 .dot{background:linear-gradient(135deg,#6d3df0,#0891b2)}
+body.light .hero{
+  background:linear-gradient(135deg, rgba(109,61,240,.24), rgba(8,145,178,.16) 52%, rgba(255,178,60,.20) 100%);
+  border-color:rgba(109,61,240,.24);
+}
+body.light .pill{background:linear-gradient(180deg,#ffffff,#f3f6ff); border-color:rgba(109,61,240,.18)}
+body.light .kidcard{background:linear-gradient(180deg,#f7f9ff,#ffffff); border-color:rgba(109,61,240,.20)}
+body.light .kidcard:hover{box-shadow:0 20px 44px rgba(109,61,240,.20)}
+body.light .task{background:linear-gradient(180deg,#ffffff,#f4f7ff); border-color:rgba(109,61,240,.16)}
+body.light .task .ico{background:linear-gradient(140deg,#6d3df0,#0891b2)}
+body.light .daychip{background:linear-gradient(180deg,#f5f8ff,#e9efff); border-color:rgba(109,61,240,.16)}
+body.light .daychip.on{background:linear-gradient(160deg,rgba(109,61,240,.26),#eef2ff); border-color:rgba(109,61,240,.75)}
+body.light .daychip.today{border-color:rgba(109,61,240,.85); box-shadow:0 0 0 2px rgba(109,61,240,.22)}
+body.light .face{background:#eef2ff; color:#4a5280; border-color:rgba(76,86,160,.16)}
+body.light .face.happy.on{border-color:rgba(15,157,107,.85); background:rgba(16,185,129,.18); color:#067a52}
+body.light .face.sad.on{border-color:rgba(217,45,82,.85); background:rgba(244,63,94,.16); color:#b3243c}
+body.light .face.skip.on{border-color:rgba(100,116,139,.85); background:rgba(100,116,139,.16); color:#334155}
+body.light .rrow{background:linear-gradient(180deg,#ffffff,#f3f6ff); border-color:rgba(109,61,240,.16)}
+body.light .rrow.me{background:linear-gradient(160deg,rgba(109,61,240,.18),#f3f6ff); border-color:rgba(109,61,240,.65)}
+body.light .btn{background:linear-gradient(180deg,#ffffff,#eef2ff); border-color:rgba(109,61,240,.22); color:#2b3160}
+body.light .btn.primary{color:#fff; background:linear-gradient(135deg,#6d3df0,#4f46e5)}
+body.light .btn.danger{color:#b3243c; background:rgba(217,45,82,.10); border-color:rgba(217,45,82,.42)}
+body.light .badge{background:rgba(255,171,0,.18); border-color:rgba(190,130,0,.45); color:#7a5000}
+body.light .switch{background:#e3e9ff; border-color:rgba(76,86,160,.22)}
+body.light .switch i{background:#8a93bd}
+body.light .switch.on{background:linear-gradient(135deg,#6d3df0,#4f46e5)}
+body.light .switch.on i{background:#fff}
+body.light .lock{background:linear-gradient(160deg,#eef2ff,#dde5ff)}
+body.light #toast .t{background:rgba(24,30,60,.95)}
 
 /* ---------- top bar ---------- */
 .topbar{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px}
@@ -365,7 +403,7 @@ body.light .pindots i{border-color:rgba(30,40,70,.35)}
 <body>
 <div class="wrap" id="app"></div>
 <div id="toast"><div class="t" id="toastmsg"></div></div>
-<script src="audio.js?v=2026.12.28.27"></script>
-<script src="app.js?v=2026.12.28.27"></script>
+<script src="audio.js?v=2026.12.29.1"></script>
+<script src="app.js?v=2026.12.29.1"></script>
 </body>
 </html>
