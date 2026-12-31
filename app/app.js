@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2026.12.29.3';
+const VER = '2027.01.01.1';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -193,7 +193,9 @@ function defaultState(){
       coin: 0.5, gain: 1, deduct: 1, weekStart: 6, sound: true, theme: 'dark',
       prayer: { on: true, notify: false, city: 'أسيوط', lat: 27.1809, lng: 31.1837, tz: 'Africa/Cairo' },
       /* عقاب الصلاة: جاهز ومتوقف لحد ما الأرقام النهائية توصل — مش مربوط بحساب الكوينز */
-      prayerPenalty: { on: true }
+      prayerPenalty: { on: true },
+      /* استثناءات «أنجز الكل»: أي مهمة اسمها فيه أي كلمة من دي مش بتتعلم تلقائي */
+      doneAllExclude: ['الاستحمام', 'الامتحان']
     },
     penalties: [], penaltyRemoved: [],
     security: { pin: null },
@@ -440,6 +442,34 @@ function setMark(kid, dateStr, taskId, val){
   if (!Object.keys(S.log[dateStr][kid]).length) delete S.log[dateStr][kid];
   if (!Object.keys(S.log[dateStr]).length) delete S.log[dateStr];
   save();
+}
+
+/* ---------- «أنجز الكل» ---------- */
+let doneAllDay = 'today';
+function doneAllExcluded(name){
+  const list = (S.settings.doneAllExclude || []).map(x => String(x || '').trim()).filter(Boolean);
+  const n = String(name || '');
+  return list.some(w => n.indexOf(w) !== -1);
+}
+function yesterdayStr(){ const d = new Date(); d.setDate(d.getDate() - 1); return ymd(d); }
+function yesterdayOpen(){ return new Date().getHours() < 12; }   /* «أمس» لحد ١٢ الضهر بتوقيت الجهاز */
+function doneAllDate(day){ return day === 'yesterday' && yesterdayOpen() ? yesterdayStr() : ymd(new Date()); }
+function doneAllPending(kid, date){
+  return tasksForDate(date).filter(t => markOf(kid, date, t.id) === 0 && !doneAllExcluded(t.name));
+}
+function bulkBar(kid){
+  const yest = yesterdayOpen();
+  const day = (doneAllDay === 'yesterday' && yest) ? 'yesterday' : 'today';
+  const date = doneAllDate(day);
+  const left = doneAllPending(kid.id, date).length;
+  const ex = (S.settings.doneAllExclude || []).join(' · ');
+  return `<div class="row" style="margin-top:14px;gap:8px">
+    <button class="btn sm primary" data-act="doneall" data-day="${day}">أنجز الكل${day === 'yesterday' ? ' (أمس)' : ''}</button>
+    ${yest ? `<button class="btn sm ${day === 'today' ? 'primary' : ''}" data-act="doneallday" data-day="today">النهاردة</button>
+      <button class="btn sm ${day === 'yesterday' ? 'primary' : ''}" data-act="doneallday" data-day="yesterday">أمس</button>` : ''}
+    <span class="badge">${ar(left)} مهمة هتتعلم</span>
+  </div>
+  <div class="note" style="margin:6px 0 0">${yest ? '«أمس» متاح لحد ١٢ الضهر بس · ' : ''}مش هتتعلم: ${esc(ex || 'مفيش')}</div>`;
 }
 function coinsOf(kid, dateStr){
   const d = S.log[dateStr] && S.log[dateStr][kid];
@@ -725,6 +755,7 @@ function viewToday(){
         <h3 style="margin:0;flex:1"><span class="dot"></span>مهام النهاردة</h3>
         <span class="badge">${WEEKDAYS[d.getDay()]} ${ar(d.getDate())} ${MONTHS[d.getMonth()]}</span>
       </div>
+      ${bulkBar(kid)}
       <div class="tasks" style="margin-top:16px">${tasksHtml}</div>
     </div>
   </div>`;
@@ -832,6 +863,22 @@ function viewSettings(){
           <button class="btn sm ghost" data-act="penaltyRemove" data-key="${esc(p.key)}">شيل الخصم</button>
         </div>`;
       }).join('') : '<div class="note">مفيش خصومات مسجلة.</div>'}
+    </div>
+
+    <div class="panel">
+      <h3><span class="dot"></span>استثناءات «أنجز الكل»</h3>
+      <div class="note" style="margin-top:0">أي مهمة اسمها فيه واحدة من الكلمات دي مش هتتعلم لوحدها مع «أنجز الكل».</div>
+      <div class="row" style="margin-top:10px">
+        ${(S.settings.doneAllExclude || []).length ? (S.settings.doneAllExclude || []).map(w => `<button class="btn sm ghost" data-act="excldel" data-word="${esc(w)}">${esc(w)} ✕</button>`).join('') : '<span class="note" style="margin:0">مفيش استثناءات.</span>'}
+      </div>
+      <div class="row" style="margin-top:12px">
+        <input type="text" id="newexcl" placeholder="زوّدي كلمة (مثال: الامتحان)" style="width:100%;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);font-weight:700" />
+      </div>
+      <div class="row" style="margin-top:8px"><button class="btn primary" data-act="excladd">زوّد</button></div>
+      <div class="note" style="margin-top:12px">من مهامك:</div>
+      <div class="row" style="margin-top:6px">
+        ${S.tasks.filter(t => !doneAllExcluded(t.name)).map(t => `<button class="btn sm ghost" data-act="excltask" data-task="${t.id}">+ ${esc(t.name)}</button>`).join('') || '<span class="note" style="margin:0">كل المهام مستثناة.</span>'}
+      </div>
     </div>
 
     <div class="panel">
@@ -1705,6 +1752,54 @@ document.addEventListener('click', (ev) => {
       setTimeout(() => { Sound.play('done'); celebrate('مبروك! خلّصت كل مهام اليوم'); }, 260);
     }
     return;
+  }
+  if (act === 'doneallday'){ doneAllDay = btn.dataset.day === 'yesterday' ? 'yesterday' : 'today'; render(); return; }
+  if (act === 'doneall'){
+    if (!kidId) return;
+    const day = (btn.dataset.day === 'yesterday' && yesterdayOpen()) ? 'yesterday' : 'today';
+    const date = doneAllDate(day);
+    const targets = doneAllPending(kidId, date);
+    if (!targets.length){ toast('مفيش مهام جديدة تتعلم'); return; }
+    const beforeLog = JSON.parse(JSON.stringify((S.log[date] && S.log[date][kidId]) || {}));
+    const hadKidDay = !!(S.log[date] && S.log[date][kidId]);
+    recomputePenalties();
+    targets.forEach(t => setMark(kidId, date, t.id, 1));
+    recomputePenalties();
+    save(); render();
+    Sound.play('right');
+    showUndo('اتعلم ' + ar(targets.length) + ' مهمة ' + (day === 'yesterday' ? 'أمس' : 'النهاردة'), () => {
+      if (S.log[date]){
+        if (hadKidDay && Object.keys(beforeLog).length) S.log[date][kidId] = beforeLog;
+        else delete S.log[date][kidId];
+        if (!Object.keys(S.log[date]).length) delete S.log[date];
+      }
+      recomputePenalties(); save(); render(); toast('رجعنا زي ما كان');
+    });
+    if (day === 'today'){
+      const p = dayProgress(kidId, date);
+      if (p.total && p.done === p.total) setTimeout(() => { Sound.play('done'); celebrate('مبروك! خلّصت كل مهام اليوم'); }, 300);
+    }
+    return;
+  }
+  if (act === 'excladd'){
+    const inp = document.getElementById('newexcl');
+    const w = ((inp && inp.value) || '').trim();
+    if (!w){ toast('اكتبي الكلمة'); if (inp) inp.focus(); return; }
+    if (!S.settings.doneAllExclude) S.settings.doneAllExclude = [];
+    if (S.settings.doneAllExclude.indexOf(w) === -1) S.settings.doneAllExclude.push(w);
+    save(); render(); toast('اتزادت ' + w); return;
+  }
+  if (act === 'excldel'){
+    const w = btn.dataset.word || '';
+    S.settings.doneAllExclude = (S.settings.doneAllExclude || []).filter(x => x !== w);
+    save(); render(); toast('اتشالت ' + w); return;
+  }
+  if (act === 'excltask'){
+    const t = S.tasks.find(x => x.id === task);
+    if (!t) return;
+    if (!S.settings.doneAllExclude) S.settings.doneAllExclude = [];
+    if (S.settings.doneAllExclude.indexOf(t.name) === -1) S.settings.doneAllExclude.push(t.name);
+    save(); render(); toast('اتزادت ' + t.name); return;
   }
   if (act === 'weekday'){ weekDay = parseInt(btn.dataset.wd, 10); render(); return; }
   if (act === 'noop'){ toast('اليوم ده فات — للعرض فقط'); return; }
