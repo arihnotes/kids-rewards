@@ -9,8 +9,8 @@ Everything a new agent needs to continue this work without asking the user to st
 | Repo (public, no token needed to read/clone) | https://github.com/arihnotes/kids-rewards |
 | Live app | https://arihnotes.github.io/kids-rewards/app/ |
 | Root URL (redirect only) | https://arihnotes.github.io/kids-rewards/ → `app/` |
-| Current version | `VER = '2026.12.29.3'` (in `app/app.js`) |
-| Current service worker cache | `stars-home-v31` (in `app/sw.js`) |
+| Current version | `VER = '2027.01.01.1'` (in `app/app.js`) |
+| Current service worker cache | `stars-home-v32` (in `app/sw.js`) |
 | Local working copy (agent workspace box) | `/workspace/kids-rewards/` (git clone) and `/workspace/work/` — `app/` in the second is the test mirror; `node_modules` + `verify.js` there drive puppeteer tests, screenshots in `/workspace/work/shots2/` |
 
 Repo layout:
@@ -66,7 +66,7 @@ Every change that touches `app.js`, `audio.js` or the CSS must bump **all** of:
 
 Her phone keeps stale caches otherwise. Never clear her localStorage as a "fix" — that destroys the kids' data.
 
-## 4. What the app does (state as of VER 2026.12.29.3)
+## 4. What the app does (state as of VER 2027.01.01.1)
 
 Single-page, offline-capable, Arabic RTL, no accounts, no email, no server. All data in `localStorage['stars-home-v1']`.
 
@@ -101,7 +101,7 @@ Single-page, offline-capable, Arabic RTL, no accounts, no email, no server. All 
 ## 6. Rules that came from the user (do not silently change)
 
 1. No seeded/example kid names and no importing old data — she enters real names and photos.
-2. Only today is markable; nothing about past or future days.
+2. Only today is markable by hand; nothing about past or future days. **One exception she asked for (1 Jan 2027):** the bulk «أنجز الكل» button can also mark **yesterday**, and only until 12:00 noon device time (`yesterdayOpen()`); after noon the «أمس» option disappears.
 3. All times are 12-hour with ص/م and Arabic-Indic digits.
 4. Marks lock on first tap; coins move once.
 5. Sounds are effects, not speech.
@@ -120,7 +120,16 @@ Useful scripts in `/workspace/kids2/`: `pin_test.js` (PIN + merge migration), `p
 
 After editing `/workspace/kids2/app.js|index.html|sw.js|audio.js`, copy into the mirror before deploying: `cp app.js index.html sw.js audio.js app/`.
 
-## 8. Last two changes
+## 8. Last changes
+
+**VER 2027.01.01.1 — «أنجز الكل» bulk button (1 Jan 2027, ~01:00 EET)**
+- Her request: mark every task «أنجز» in one tap for her kids (ملك and شدوى), except bath and exam.
+- Today screen, above the task grid: `أنجز الكل` + a `النهاردة` / `أمس` switch (`أمس` only before 12:00 device time) + a badge counting the tasks it will mark + a note listing what is skipped.
+- Bulk marking goes through the same `setMark()` as a manual tap: coins, day progress, week total and the prayer-penalty recompute all follow. Only unmarked tasks are touched, so pressing it twice changes nothing (second press toasts «مفيش مهام جديدة تتعلم»).
+- Undo: after the bulk run a `تراجع` bar (the existing `showUndo`) restores the exact previous marks for that kid and day.
+- Exclusions live in `S.settings.doneAllExclude` (default `['الاستحمام','الامتحان']`), matched as **substrings** of the task name. Settings has a panel «استثناءات أنجز الكل» to add a word, add a task by name, or remove any chip.
+- New settings key is merged by `load()` for existing users (no migration needed). No new sounds: the bulk uses the existing `right` (and `done` when the day completes).
+
 
 **VER 2026.12.29.3 — revert of the rejected .2 (29 Dec 2026, ~18:00 EET)**
 - Her words: «لأ رجعه زي ما كان قبل اخر تعديل». VER 2026.12.29.2 (lock screen stopped hiding `#app`, «التطبيق مقفول» badge, global error card, render/sound try-catch) was **rejected by the user and rolled back the same evening**.
