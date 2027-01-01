@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2027.01.01.2';
+const VER = '2027.01.01.3';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -584,6 +584,11 @@ function rewardRows(w){
              done: r.done || 0, missed: r.missed || 0, skipped: r.skipped || 0 };
   }).sort((a, b) => b.coins - a.coins);
 }
+function topIdOf(rows){
+  if (!rows.length || !(rows[0].coins > 0)) return null;
+  if (rows.length > 1 && rows[1].coins === rows[0].coins) return null;   /* تعادل = مفيش نجم واحد */
+  return rows[0].r ? rows[0].r.id : (rows[0].k ? rows[0].k.id : null);
+}
 function rewardRowHtml(row, top){
   const marks = (row.done || 0) + (row.missed || 0) + (row.skipped || 0);
   const meta = marks
@@ -966,7 +971,7 @@ function viewReward(startStr){
   const w = list.find(x => x.start === startStr) || list[0];
   if (!w) return viewPick();
   const rows = rewardRows(w);
-  const topId = rows.length && rows[0].coins > 0 ? rows[0].r.id : null;
+  const topId = topIdOf(rows);
   const total = rows.reduce((n, r) => n + r.coins, 0);
   const totalEgp = Math.round(rows.reduce((n, r) => n + r.egp, 0) * 100) / 100;
   return `
@@ -998,13 +1003,13 @@ function viewRewards(){
     return { k, r: { id: k.id, name: k.name }, name: k.name, coins: t.coins, egp: Math.round(t.coins * S.settings.coin * 100) / 100,
              done: t.done, missed: t.missed, skipped: t.skipped };
   }).sort((a, b) => b.coins - a.coins);
-  const liveTop = liveRows.length && liveRows[0].coins > 0 ? liveRows[0].k.id : null;
+  const liveTop = topIdOf(liveRows);
   const closed = (S.weeks || []).slice().sort((a, b) => (a.start < b.start ? 1 : -1));
   const closedHtml = closed.map((w, i) => {
     const rows = rewardRows(w);
     const tot = rows.reduce((n, r) => n + r.coins, 0);
     const totEgp = Math.round(rows.reduce((n, r) => n + r.egp, 0) * 100) / 100;
-    const top = rows.length && rows[0].coins > 0 ? rows[0].r.id : null;
+    const top = topIdOf(rows);
     return `<details class="wkbox" ${i === 0 ? 'open' : ''}>
       <summary>
         <span class="wkh">${weekRangeText(w)}</span>
