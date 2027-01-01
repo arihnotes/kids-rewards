@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2027.01.01.8';
+const VER = '2027.01.01.9';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -779,6 +779,54 @@ function viewPick(){
   </div>`;
 }
 
+/* ---------- نقل علامات النهاردة لامبارح (مرة واحدة، بأمر مرمر ١ يناير) ---------- */
+function marksCount(dateStr){
+  const day = S.log[dateStr] || {};
+  let n = 0, kids = 0;
+  Object.keys(day).forEach(k => {
+    const c = Object.keys(day[k] || {}).length;
+    if (c){ n += c; kids++; }
+  });
+  return { marks: n, kids };
+}
+function canMoveToday(){
+  const t = ymd(new Date());
+  if (S.settings.movedTodayTo === t) return false;
+  if (!S.kids.length) return false;
+  return marksCount(t).marks > 0;
+}
+function moveTodayToYesterday(){
+  const t = ymd(new Date());
+  const y = yesterdayStr();
+  if (t === y) return 0;
+  const from = S.log[t];
+  if (!from) return 0;
+  const to = S.log[y] || {};
+  let moved = 0;
+  Object.keys(from).forEach(kid => {
+    const src = from[kid] || {};
+    to[kid] = to[kid] || {};
+    Object.keys(src).forEach(tid => {
+      if (to[kid][tid] === undefined){ to[kid][tid] = src[tid]; moved++; }   /* علامة امبارح الأصلية تفضل */
+    });
+  });
+  S.log[y] = to;
+  delete S.log[t];
+  S.settings.movedTodayTo = t;
+  recomputePenalties();
+  save();
+  return moved;
+}
+function moveBar(){
+  if (!canMoveToday()) return '';
+  const c = marksCount(ymd(new Date()));
+  return `<div class="panel" style="margin-top:18px;border-color:rgba(255,201,77,.45)">
+    <h3><span class="dot"></span>علامات اتحطت على اليوم الغلط؟</h3>
+    <div class="note" style="margin:0 0 10px">لو علّمتي وانت شايفة شاشة امبارح والعلامات اتسجلت على النهاردة، الزرار ده ينقلها لامبارح (${ar(c.marks)} علامة). العلامات اللي على امبارح بالفعل مش هتتغير.</div>
+    <button class="btn danger" data-act="moveAsk">انقلي علامات النهاردة لامبارح</button>
+  </div>`;
+}
+
 /* ----- النهاردة ----- */
 function viewToday(){
   const kid = kidById(kidId);
@@ -880,7 +928,8 @@ function viewToday(){
       ${bulkBar(kid)}
       <div class="tasks" style="margin-top:16px">${tasksHtml}</div>
     </div>
-  </div>`;
+  </div>
+  ${moveBar()}`;
 }
 
 /* ----- الأسبوع ----- */
@@ -1981,6 +2030,30 @@ document.addEventListener('click', (ev) => {
     if (v === 1 && p.total && p.done === p.total && before !== 1){
       setTimeout(() => { Sound.play('done'); celebrate('مبروك! خلّصت كل مهام اليوم'); }, 260);
     }
+    return;
+  }
+  if (act === 'moveAsk'){
+    const c = marksCount(ymd(new Date()));
+    const old = document.getElementById('resetcfm'); if (old) old.remove();
+    const box = document.createElement('div');
+    box.id = 'resetcfm'; box.className = 'cfm';
+    box.innerHTML = `<div class="cfmcard" role="dialog" aria-modal="true">
+      <h3>تنقل ${ar(c.marks)} علامة من النهاردة لامبارح؟</h3>
+      <p>العلامات اللي على النهاردة هتتنقل لامبارح، والنهاردة يبقى فاضي. أي علامة موجودة على امبارح أصلاً هتفضل زي ما هي.</p>
+      <div class="row" style="margin-top:14px">
+        <button class="btn danger" data-act="moveDo">أيوة، انقلها</button>
+        <button class="btn" data-act="resetCancel">إلغاء</button>
+      </div>
+    </div>`;
+    document.body.appendChild(box);
+    return;
+  }
+  if (act === 'moveDo'){
+    const b = document.getElementById('resetcfm'); if (b) b.remove();
+    backupAll();
+    const n = moveTodayToYesterday();
+    render();
+    toast(n ? 'اتنقلت ' + ar(n) + ' علامة لامبارح' : 'مفيش حاجة تتنقل');
     return;
   }
   if (act === 'doneall'){
