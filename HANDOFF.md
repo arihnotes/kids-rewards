@@ -9,8 +9,8 @@ Everything a new agent needs to continue this work without asking the user to st
 | Repo (public, no token needed to read/clone) | https://github.com/arihnotes/kids-rewards |
 | Live app | https://arihnotes.github.io/kids-rewards/app/ |
 | Root URL (redirect only) | https://arihnotes.github.io/kids-rewards/ → `app/` |
-| Current version | `VER = '2027.01.01.1'` (in `app/app.js`) |
-| Current service worker cache | `stars-home-v32` (in `app/sw.js`) |
+| Current version | `VER = '2027.01.01.3'` (in `app/app.js`) |
+| Current service worker cache | `stars-home-v34` (in `app/sw.js`) |
 | Local working copy (agent workspace box) | `/workspace/kids-rewards/` (git clone) and `/workspace/work/` — `app/` in the second is the test mirror; `node_modules` + `verify.js` there drive puppeteer tests, screenshots in `/workspace/work/shots2/` |
 
 Repo layout:
@@ -75,6 +75,9 @@ Single-page, offline-capable, Arabic RTL, no accounts, no email, no server. All 
 - **Marks lock permanently** on first tap (`ALLOW_PARENT_CORRECTION = false`). Coins move once.
 - **Only today is markable.** Past/future days are never openable and never get marks; `viewDate` rolls over after midnight. The «الأسبوع» tab is configuration only (which task happens on which weekday).
 - **Tasks** (default set): 5 prayers, مذاكرة, الاستحمام, قراءة قرآن, حفظ قرآن, «التنظيف وترتيب المكان» (merged from تنظيف + ترتيب المكان by `migrateTasks()` at boot; old marks carried over, done wins over missed, duplicate task id deleted).
+- **Weekly close + reward (VER 2027.01.01.3)**: the week closes by itself at Friday 24:00 (Saturday 00:00, from `settings.weekStart` = 6). `closeWeeks()` runs at boot, on `visibilitychange` resume and every 30 s when the week boundary passes. Each finished week is snapshotted into `S.weeks` (per-kid coins, EGP, done/missed/skipped counts, coin rate frozen) — **empty weeks are not stored**. The snapshot is read-only forever.
+- **Reward screen** (`route=reward`): auto-opens once per closed week (`settings.lastRewardSeen` guards it) after the PIN unlock, or immediately if the app is open at midnight. Shows each kid's coins + money, a «نجم الأسبوع» badge only when there is a clear winner (never on a tie), and the week total.
+- **Tab «المكافآت»** (`route=rewards`): live current week + every closed week as a `<details>` block, each with a «شاشة المكافأة» button to re-open that week's screen. Read-only.
 - **Ranking** «الترتيب»: most-committed kids by coins/completion.
 - **Coins & money**: `settings.coin = 0.5` EGP per coin (fixed, do not change), `gain = 1`, `deduct = 1`.
 - **Prayer penalty** (coins, negative): a day counts as "didn't pray" only when *every* prayer mark that day is «لم ينجز» (unmarked days and «مفيش النهاردة» never count). Runs of consecutive missed days are decomposed **week → 3-day → 1-day**: 7 days = −25, 3 days = −10, 1 day = −2, so 4 days = −12 and 11 days = −37. Each segment is charged once; `S.penalties` is recomputed at boot and after every mark, `S.penaltyRemoved` remembers deleted entries so they never come back. Settings panel «خصومات الصلاة» lists them with dates and a «شيل الخصم» button. The charge is posted on the last day of the segment, so a −25 week shows on one day and a balance can go negative.
@@ -94,6 +97,8 @@ Single-page, offline-capable, Arabic RTL, no accounts, no email, no server. All 
   kids:[{ id, name, sex:'f'|'m', img }],
   tasks:[{ id, name, icon, days:[0..6] }],
   log:{ 'YYYY-MM-DD': { kidId: { taskId: 1|-1|2 } } },   // 1 done, -1 missed, 2 skipped
+  weeks:[{ start, end, closedAt, coin, kids:[{id,name,coins,egp,done,missed,skipped}] }],  // closed weeks, read-only
+  settings.lastRewardSeen: ''   // start date of the newest closed week whose reward screen was dismissed
   penalties:[{ key, kid, date, start, days, coins, label }],
   penaltyRemoved:[key], trash:[…], security:{…} }
 ```
@@ -109,6 +114,7 @@ Single-page, offline-capable, Arabic RTL, no accounts, no email, no server. All 
 7. Keep the design/layout; she asks for palette changes, not restyling.
 8. Narrow Samsung screen: 4 tabs must fit without clipping; must be readable in light mode.
 9. Prayer times computed on-device and kept offline.
+9b. **Weekly close is automatic and permanent** (1 Jan 2027): closes Friday 24:00, no manual trigger, no retroactive closing, never zero the current week by hand, closed weeks are read-only and stay saved.
 10. Destructive actions must be typed-confirmed and recoverable (backup + trash + undo).
 
 ## 7. Local testing (no deploy needed)
@@ -121,6 +127,13 @@ Useful scripts in `/workspace/kids2/`: `pin_test.js` (PIN + merge migration), `p
 After editing `/workspace/kids2/app.js|index.html|sw.js|audio.js`, copy into the mirror before deploying: `cp app.js index.html sw.js audio.js app/`.
 
 ## 8. Last changes
+
+**VER 2027.01.01.3 — weekly close + reward screen (1 Jan 2027, ~11:20 EET)**
+- Her request (app chat, 1 Jan): the week closes every Friday at 12, a screen shows each kid's coins and money, Saturday starts a new week from zero, the closed week stays saved and can be revisited. Confirmed by main as a permanent in-app setting, no retroactive closing, no manual zeroing.
+- New: `weekStartStr/weekEndStr/weekTotals/weekSnapshot/closeWeeks/weekActivity/pendingReward/markRewardSeen`, `viewReward`, `viewRewards`, `rewardRowHtml`, `topIdOf`, `numAr/egpAr`.
+- `yesterdayOpen()` now also requires that yesterday is in the **open** week, so the «أنجز الكل» «أمس» option disappears on Saturday morning.
+- Tabs went from 4 to 5 (`repeat(5,1fr)`, `font-size:clamp(10px,2.7vw,13px)`); verified no clipping at 360 px.
+- Tests (agent workspace): `/workspace/work/t1.js` (week maths, reward screen, read-only, tabs, «أمس» guard), `t2.js` (two-week gap, midnight rollover with the app open, PIN then reward, existing-data preservation), `live.js` (live site smoke test). Fake clock is injected by overriding `Date` from `localStorage.__fakeNow`; the Chrome driver is `cdp.js` (raw CDP over Node's built-in WebSocket, no npm install needed).
 
 **VER 2027.01.01.1 — «أنجز الكل» bulk button (1 Jan 2027, ~01:00 EET)**
 - Her request: mark every task «أنجز» in one tap for her kids (ملك and شدوى), except bath and exam.
