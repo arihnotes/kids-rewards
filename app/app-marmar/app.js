@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2027.01.01.4';
+const VER = '2027.01.01.8';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -347,6 +347,7 @@ save();
 let route = S.kids.length ? 'pick' : 'setup';
 let kidId = null;
 let viewDate = ymd(new Date());
+let viewDay = 'today';        /* 'today' | 'yesterday' — امبارح بيتفتح بنية المستخدم بس */
 let weekDay = new Date().getDay();
 let pendingPhotoFor = null;
 let justSaved = null;
@@ -468,18 +469,14 @@ function doneAllPending(kid, date){
   return tasksForDate(date).filter(t => markOf(kid, date, t.id) === 0 && !doneAllExcluded(t.name));
 }
 function bulkBar(kid){
-  const yest = yesterdayOpen();
-  const day = (doneAllDay === 'yesterday' && yest) ? 'yesterday' : 'today';
-  const date = doneAllDate(day);
+  const date = ymd(new Date());
   const left = doneAllPending(kid.id, date).length;
   const ex = (S.settings.doneAllExclude || []).join(' · ');
   return `<div class="row" style="margin-top:14px;gap:8px">
-    <button class="btn sm primary" data-act="doneall" data-day="${day}">أنجز الكل${day === 'yesterday' ? ' (أمس)' : ''}</button>
-    ${yest ? `<button class="btn sm ${day === 'today' ? 'primary' : ''}" data-act="doneallday" data-day="today">النهاردة</button>
-      <button class="btn sm ${day === 'yesterday' ? 'primary' : ''}" data-act="doneallday" data-day="yesterday">أمس</button>` : ''}
+    <button class="btn sm primary" data-act="doneall">أنجز الكل</button>
     <span class="badge">${ar(left)} مهمة هتتعلم</span>
   </div>
-  <div class="note" style="margin:6px 0 0">${yest ? '«أمس» متاح لحد ١٢ الضهر بس · ' : ''}مش هتتعلم: ${esc(ex || 'مفيش')}</div>`;
+  <div class="note" style="margin:6px 0 0">مش هتتعلم: ${esc(ex || 'مفيش')}</div>`;
 }
 function coinsOf(kid, dateStr){
   const d = S.log[dateStr] && S.log[dateStr][kid];
@@ -787,10 +784,15 @@ function viewToday(){
   const kid = kidById(kidId);
   if (!kid) return viewPick();
   const today = ymd(new Date());
+  const yest = yesterdayStr();
+  /* الشاشة بتعرض النهاردة بس — مفيش أي طريقة لعرض يوم فات (طلب مرمر ١ يناير) */
+  viewDay = 'today';
   viewDate = today;
   const d = fromYmd(viewDate);
   const isToday = viewDate === today;
-  const past = viewDate < today;
+  const isYesterday = false;
+  const past = !isToday;
+  const dayWord = 'النهاردة';
   const prog = dayProgress(kid.id, viewDate);
   const dayCoins = coinsOf(kid.id, viewDate);
   const wk = weekCoins(kid.id, d);
@@ -838,12 +840,12 @@ function viewToday(){
     ${avatarHtml(kid)}
     <div class="who">
       <h2>${esc(kid.name)}</h2>
-      <div class="sub">${isToday ? 'النهاردة' : 'يوم'} ${WEEKDAYS[d.getDay()]} ${ar(d.getDate())} ${MONTHS[d.getMonth()]} ${ar(d.getFullYear())}${hijri(d) ? ' · ' + hijri(d) : ''}</div>
+      <div class="sub">${dayWord} ${WEEKDAYS[d.getDay()]} ${ar(d.getDate())} ${MONTHS[d.getMonth()]} ${ar(d.getFullYear())}${hijri(d) ? ' · ' + hijri(d) : ''}</div>
       <label class="herophoto" for="photopick" data-act="photolabel" data-kid="${kid.id}"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg>${kid.img ? 'تغيير الصورة' : 'حط صورة'}</label>
 
     </div>
     <div class="coinbox">
-      <div class="pill gold">${COIN}<div><span class="lbl">كوين اليوم</span>${ar(dayCoins)}</div></div>
+      <div class="pill gold">${COIN}<div><span class="lbl">كوين ${isYesterday ? 'امبارح' : 'اليوم'}</span>${ar(dayCoins)}</div></div>
       <div class="pill">${COIN}<div><span class="lbl">كوين الأسبوع</span>${ar(wk)}</div></div>
       <div class="pill green"><div><span class="lbl">مكافأة الأسبوع</span>${ar(money(wk * S.settings.coin))} ج.م</div></div>
     </div>
@@ -853,7 +855,7 @@ function viewToday(){
 
   <div class="grid today">
     <div class="panel">
-      <h3><span class="dot"></span>إنجاز اليوم</h3>
+      <h3><span class="dot"></span>إنجاز ${isYesterday ? 'امبارح' : 'اليوم'}</h3>
       <div class="ringwrap">
         <div class="ring">
           <svg width="86" height="86" viewBox="0 0 118 118">
@@ -872,7 +874,7 @@ function viewToday(){
     </div>
     <div class="panel">
       <div style="display:flex;align-items:center;gap:8px; flex-wrap:wrap">
-        <h3 style="margin:0;flex:1"><span class="dot"></span>مهام النهاردة</h3>
+        <h3 style="margin:0;flex:1"><span class="dot"></span>مهام ${isYesterday ? 'امبارح' : 'النهاردة'}</h3>
         <span class="badge">${WEEKDAYS[d.getDay()]} ${ar(d.getDate())} ${MONTHS[d.getMonth()]}</span>
       </div>
       ${bulkBar(kid)}
@@ -1728,7 +1730,9 @@ document.addEventListener('click', (ev) => {
 function syncDay(){
   const t = ymd(new Date());
   if (viewDate === t) return false;
+  if (viewDay === 'yesterday' && yesterdayOpen()){ viewDate = yesterdayStr(); return false; }   /* عرض امبارح مقصود */
   viewDate = t;
+  viewDay = 'today';
   if (route === 'today' || route === 'reward' || route === 'rewards') render();
   return true;
 }
@@ -1806,7 +1810,7 @@ document.addEventListener('click', (ev) => {
     render(); return;
   }
   if (act === 'pickkid'){
-    kidId = kid; route = 'today'; viewDate = ymd(new Date());
+    kidId = kid; route = 'today'; viewDay = 'today'; viewDate = ymd(new Date());
     Sound.init();
     render(); return;
   }
@@ -1979,12 +1983,11 @@ document.addEventListener('click', (ev) => {
     }
     return;
   }
-  if (act === 'doneallday'){ doneAllDay = btn.dataset.day === 'yesterday' ? 'yesterday' : 'today'; render(); return; }
   if (act === 'doneall'){
     if (!kidId) return;
     syncDay();
-    const day = (btn.dataset.day === 'yesterday' && yesterdayOpen()) ? 'yesterday' : 'today';
-    const date = doneAllDate(day);
+    const date = ymd(new Date());
+    const isY = false;
     const targets = doneAllPending(kidId, date);
     if (!targets.length){ toast('مفيش مهام جديدة تتعلم'); return; }
     const beforeLog = JSON.parse(JSON.stringify((S.log[date] && S.log[date][kidId]) || {}));
@@ -1994,7 +1997,7 @@ document.addEventListener('click', (ev) => {
     recomputePenalties();
     save(); render();
     Sound.play('right');
-    showUndo('اتعلم ' + ar(targets.length) + ' مهمة ' + (day === 'yesterday' ? 'أمس' : 'النهاردة'), () => {
+    showUndo('اتعلم ' + ar(targets.length) + ' مهمة ' + (isY ? 'امبارح' : 'النهاردة'), () => {
       if (S.log[date]){
         if (hadKidDay && Object.keys(beforeLog).length) S.log[date][kidId] = beforeLog;
         else delete S.log[date][kidId];
@@ -2002,7 +2005,7 @@ document.addEventListener('click', (ev) => {
       }
       recomputePenalties(); save(); render(); toast('رجعنا زي ما كان');
     });
-    if (day === 'today'){
+    if (!isY){
       const p = dayProgress(kidId, date);
       if (p.total && p.done === p.total) setTimeout(() => { Sound.play('done'); celebrate('مبروك! خلّصت كل مهام اليوم'); }, 300);
     }
