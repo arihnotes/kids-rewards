@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2027.01.01.1';
+const VER = '2027.01.01.2';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -195,11 +195,13 @@ function defaultState(){
       /* عقاب الصلاة: جاهز ومتوقف لحد ما الأرقام النهائية توصل — مش مربوط بحساب الكوينز */
       prayerPenalty: { on: true },
       /* استثناءات «أنجز الكل»: أي مهمة اسمها فيه أي كلمة من دي مش بتتعلم تلقائي */
-      doneAllExclude: ['الاستحمام', 'الامتحان']
+      doneAllExclude: ['الاستحمام', 'الامتحان'],
+      /* آخر أسبوع اتقفل واتعرضت شاشة مكافأته */
+      lastRewardSeen: ''
     },
     penalties: [], penaltyRemoved: [],
     security: { pin: null },
-    kids: [], tasks, log: {}, trash: []
+    kids: [], tasks, log: {}, trash: [], weeks: []
   };
 }
 function load(){
@@ -212,6 +214,7 @@ function load(){
       if (!Array.isArray(s.kids)) s.kids = [];
       if (!Array.isArray(s.tasks) || !s.tasks.length) s.tasks = defaultState().tasks;
       if (!s.log || typeof s.log !== 'object') s.log = {};
+      if (!Array.isArray(s.weeks)) s.weeks = [];
       return s;
     }
   } catch(e){}
@@ -347,6 +350,9 @@ let viewDate = ymd(new Date());
 let weekDay = new Date().getDay();
 let pendingPhotoFor = null;
 let justSaved = null;
+let rewardWeek = null;       /* بداية الأسبوع اللي شاشة مكافأته مفتوحة */
+let rewardFrom = 'auto';     /* جاية من الفتح التلقائي ولا من تاب المكافآت */
+let weekAtBoot = weekStartStr(new Date());
 
 /* ---------- الصوت ---------- */
 const Sound = {
@@ -452,7 +458,11 @@ function doneAllExcluded(name){
   return list.some(w => n.indexOf(w) !== -1);
 }
 function yesterdayStr(){ const d = new Date(); d.setDate(d.getDate() - 1); return ymd(d); }
-function yesterdayOpen(){ return new Date().getHours() < 12; }   /* «أمس» لحد ١٢ الضهر بتوقيت الجهاز */
+function yesterdayOpen(){
+  /* «أمس» لحد ١٢ الضهر بتوقيت الجهاز، وبس لو لسه في نفس الأسبوع المفتوح */
+  if (new Date().getHours() >= 12) return false;
+  return weekStartStr(yesterdayStr()) === weekStartStr(new Date());
+}
 function doneAllDate(day){ return day === 'yesterday' && yesterdayOpen() ? yesterdayStr() : ymd(new Date()); }
 function doneAllPending(kid, date){
   return tasksForDate(date).filter(t => markOf(kid, date, t.id) === 0 && !doneAllExcluded(t.name));
@@ -483,6 +493,111 @@ function coinsOf(kid, dateStr){
 }
 function weekCoins(kid, base){
   return weekDates(base).reduce((sum, d) => sum + coinsOf(kid, ymd(d)), 0);
+}
+
+/* ---------- الأسبوع: بيقفل لوحده الجمعة ١٢ بالليل (بداية السبت) ---------- */
+function weekStartStr(when){
+  const d = typeof when === 'string' ? fromYmd(when) : new Date(when.getFullYear(), when.getMonth(), when.getDate());
+  const diff = (d.getDay() - (S.settings.weekStart ?? 6) + 7) % 7;
+  d.setDate(d.getDate() - diff);
+  return ymd(d);
+}
+function weekEndStr(startStr){
+  const d = fromYmd(startStr); d.setDate(d.getDate() + 6); return ymd(d);
+}
+function weekTotals(kidId, startStr, endStr){
+  let coins = 0, done = 0, missed = 0, skipped = 0;
+  eachDate(startStr, endStr, (ds) => {
+    coins += coinsOf(kidId, ds);
+    const m = (S.log[ds] || {})[kidId] || {};
+    for (const tid in m){
+      if (m[tid] === 1) done++;
+      else if (m[tid] === -1) missed++;
+      else if (m[tid] === 2) skipped++;
+    }
+  });
+  return { coins: Math.round(coins * 100) / 100, done, missed, skipped };
+}
+function weekSnapshot(startStr){
+  const endStr = weekEndStr(startStr);
+  const coin = Number(S.settings.coin) || 0;
+  const kids = (S.kids || []).map(k => {
+    const t = weekTotals(k.id, startStr, endStr);
+    return { id: k.id, name: k.name, coins: t.coins, done: t.done, missed: t.missed, skipped: t.skipped,
+             egp: Math.round(t.coins * coin * 100) / 100 };
+  });
+  return { start: startStr, end: endStr, closedAt: new Date().toISOString(), coin, kids };
+}
+/* يقفل أي أسبوع خلص ومحفوظش — بيشتغل لوحده عند فتح التطبيق وبعد نص الليل */
+function closeWeeks(){
+  if (!Array.isArray(S.weeks)) S.weeks = [];
+  if (!(S.kids || []).length) return false;
+  const days = Object.keys(S.log || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  if (!days.length) return false;
+  const cur = weekStartStr(new Date());
+  const last = S.weeks.length ? S.weeks[S.weeks.length - 1].start : '';
+  let start = weekStartStr(days[0]);
+  if (last && last > start) start = last;
+  if (start >= cur) return false;
+  recomputePenalties();
+  let added = false;
+  while (start < cur){
+    if (!S.weeks.some(w => w && w.start === start)){
+      const snap = weekSnapshot(start);
+      if (weekActivity(snap)){ S.weeks.push(snap); added = true; }   /* الأسبوع الفاضي مش بيتسجل */
+    }
+    const d = fromYmd(start); d.setDate(d.getDate() + 7); start = ymd(d);
+  }
+  if (added){
+    S.weeks.sort((a, b) => (a.start < b.start ? -1 : 1));
+    save();
+  }
+  return added;
+}
+function weekActivity(w){ return !!w && (w.kids || []).some(k => k.coins || k.done || k.missed || k.skipped); }
+function pendingReward(){
+  const seen = S.settings.lastRewardSeen || '';
+  const list = (S.weeks || []).filter(w => w && w.start > seen && weekActivity(w));
+  if (!list.length) return null;
+  return list.reduce((a, b) => (a.start > b.start ? a : b));
+}
+function markRewardSeen(startStr){
+  if (!startStr) return;
+  if (startStr > (S.settings.lastRewardSeen || '')){ S.settings.lastRewardSeen = startStr; save(); }
+}
+function numAr(n){
+  n = Math.round((Number(n) || 0) * 100) / 100;
+  return (n < 0 ? '−' : '') + ar(String(Math.abs(n)));
+}
+function egpAr(n){ return numAr(n) + ' ج.م'; }
+function weekRangeText(w){
+  const a = fromYmd(w.start), b = fromYmd(w.end);
+  const one = (d) => `<span class="nowrap">${WEEKDAYS[d.getDay()]} ${ar(d.getDate())} ${MONTHS[d.getMonth()]}</span>`;
+  return one(a) + ' <span class="rwsep2">—</span> ' + one(b);
+}
+function rewardRows(w){
+  const coin = Number(w.coin ?? S.settings.coin) || 0;
+  return (w.kids || []).map(r => {
+    const k = kidById(r.id) || { id: r.id, name: r.name, sex: 'm', img: '' };
+    return { r, k, name: r.name || (k && k.name) || '', coins: r.coins || 0,
+             egp: (r.egp !== undefined && r.egp !== null) ? r.egp : Math.round((r.coins || 0) * coin * 100) / 100,
+             done: r.done || 0, missed: r.missed || 0, skipped: r.skipped || 0 };
+  }).sort((a, b) => b.coins - a.coins);
+}
+function rewardRowHtml(row, top){
+  const marks = (row.done || 0) + (row.missed || 0) + (row.skipped || 0);
+  const meta = marks
+    ? `أنجز ${ar(row.done)} · لم ينجز ${ar(row.missed)}${row.skipped ? ' · مفيش ' + ar(row.skipped) : ''}`
+    : 'مفيش تسجيل في الأسبوع ده';
+  return `<div class="rwrow ${top ? 'top' : ''}">
+    ${avatarHtml(row.k, 'xs')}
+    <div class="rwinfo">
+      <div class="rwn">${esc(row.name)}${top ? '<span class="rwstar">نجم الأسبوع</span>' : ''}</div>
+      <div class="rws">${meta}</div>
+    </div>
+    <div class="rwval"><b>${numAr(row.coins)}</b><small>كوين</small></div>
+    <div class="rwval money"><b>${numAr(row.egp)}</b><small>ج.م</small></div>
+  </div>`;
 }
 function dayProgress(kid, dateStr){
   const ts = tasksForDate(dateStr);
@@ -548,7 +663,7 @@ function celebrate(text){
 
 function topbar(){
   const tabs = kidId ? [
-    ['today','النهاردة'],['week','الأسبوع'],['rank','الترتيب'],['settings','إعدادات']
+    ['today','النهاردة'],['week','الأسبوع'],['rank','الترتيب'],['rewards','المكافآت'],['settings','إعدادات']
   ] : [];
   return `<div class="topbar">
     <div class="brand"><span class="logo">${LOGO}</span><span>${esc(APP_NAME)}</span></div>
@@ -845,6 +960,77 @@ function viewRank(){
   </div>`;
 }
 
+/* ----- شاشة مكافأة الأسبوع اللي اتقفل ----- */
+function viewReward(startStr){
+  const list = (S.weeks || []).slice().sort((a, b) => (a.start < b.start ? 1 : -1));
+  const w = list.find(x => x.start === startStr) || list[0];
+  if (!w) return viewPick();
+  const rows = rewardRows(w);
+  const topId = rows.length && rows[0].coins > 0 ? rows[0].r.id : null;
+  const total = rows.reduce((n, r) => n + r.coins, 0);
+  const totalEgp = Math.round(rows.reduce((n, r) => n + r.egp, 0) * 100) / 100;
+  return `
+  <div class="rewardhero">
+    <div class="rwcap">مكافأة الأسبوع</div>
+    <div class="rwrange">${weekRangeText(w)}</div>
+    <div class="rwtotal"><span class="rwpill">${COIN}${numAr(total)}</span><span class="rwpill money">${numAr(totalEgp)} ج.م</span></div>
+    <div class="rwsub">الأسبوع ده اتقفل لوحده يوم الجمعة ١٢ بالليل</div>
+  </div>
+  <div class="panel" style="margin-top:18px">
+    <h3><span class="dot"></span>الكوينز والفلوس لكل واحد</h3>
+    ${rows.length ? rows.map(r => rewardRowHtml(r, r.r.id === topId)).join('') : '<div class="empty">مفيش أسماء في الأسبوع ده.</div>'}
+    <div class="note">السبت بدأ أسبوع جديد من صفر. الأسبوع المقفول محفوظ للعرض بس في تاب «المكافآت» ومش بيتعدل.</div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" data-act="rewardDone">تمام</button>
+      <button class="btn" data-act="go" data-route="rewards">كل الأسابيع</button>
+    </div>
+  </div>`;
+}
+
+/* ----- تاب المكافآت: الأسبوع الحالي + الأسابيع المقفولة ----- */
+function viewRewards(){
+  const today = ymd(new Date());
+  const cur = weekStartStr(today);
+  const curEnd = weekEndStr(cur);
+  const left = Math.round((fromYmd(curEnd) - fromYmd(today)) / 86400000) + 1;
+  const liveRows = S.kids.map(k => {
+    const t = weekTotals(k.id, cur, today);
+    return { k, r: { id: k.id, name: k.name }, name: k.name, coins: t.coins, egp: Math.round(t.coins * S.settings.coin * 100) / 100,
+             done: t.done, missed: t.missed, skipped: t.skipped };
+  }).sort((a, b) => b.coins - a.coins);
+  const liveTop = liveRows.length && liveRows[0].coins > 0 ? liveRows[0].k.id : null;
+  const closed = (S.weeks || []).slice().sort((a, b) => (a.start < b.start ? 1 : -1));
+  const closedHtml = closed.map((w, i) => {
+    const rows = rewardRows(w);
+    const tot = rows.reduce((n, r) => n + r.coins, 0);
+    const totEgp = Math.round(rows.reduce((n, r) => n + r.egp, 0) * 100) / 100;
+    const top = rows.length && rows[0].coins > 0 ? rows[0].r.id : null;
+    return `<details class="wkbox" ${i === 0 ? 'open' : ''}>
+      <summary>
+        <span class="wkh">${weekRangeText(w)}</span>
+        <span class="wkt">${numAr(tot)} كوين · ${egpAr(totEgp)}</span>
+      </summary>
+      <div class="wkbody">
+        ${rows.length ? rows.map(r => rewardRowHtml(r, r.r.id === top)).join('') : '<div class="empty">مفيش أسماء.</div>'}
+        <div class="row" style="margin:2px 2px 6px"><button class="btn sm" data-act="openweek" data-week="${w.start}">شاشة المكافأة</button></div>
+      </div>
+    </details>`;
+  }).join('');
+  return `
+  <div class="pickhead" style="margin-top:8px"><h1 style="font-size:clamp(24px,4.5vw,38px)">المكافآت</h1><p>الأسبوع الحالي · والأسابيع اللي اتقفلت ومحفوظة</p></div>
+  <div class="panel">
+    <h3><span class="dot"></span>الأسبوع الحالي</h3>
+    <div class="note" style="margin:0 0 10px">${weekRangeText({ start: cur, end: curEnd })} · بيقفل لوحده الجمعة ١٢ بالليل${left > 0 ? ' — فاضل ' + ar(left) + (left === 1 ? ' يوم' : ' أيام') : ''}</div>
+    ${liveRows.length ? liveRows.map(r => rewardRowHtml(r, r.k.id === liveTop)).join('') : '<div class="empty">لسه مفيش أسماء.</div>'}
+    <div class="note">الأرقام دي بتتحرك مع كل علامة لحد ما الأسبوع يقفل. بعد القفل بتتثبت في «الأسابيع المقفولة» تحت.</div>
+  </div>
+  <div class="panel" style="margin-top:18px">
+    <h3><span class="dot"></span>الأسابيع المقفولة</h3>
+    ${closed.length ? closedHtml : '<div class="empty">لسه مفيش أسبوع اتقفل — أول قفل الجمعة ١٢ بالليل.</div>'}
+    <div class="note">الأسابيع المقفولة للعرض بس: ما ينفعش تتعدل ولا تتمسح.</div>
+  </div>`;
+}
+
 /* ----- الإعدادات ----- */
 function viewSettings(){
   const kid = kidById(kidId);
@@ -1065,6 +1251,8 @@ function render(){
   else if (route === 'today') body = viewToday();
   else if (route === 'week') body = viewWeek();
   else if (route === 'rank') body = viewRank();
+  else if (route === 'reward') body = viewReward(rewardWeek);
+  else if (route === 'rewards') body = viewRewards();
   else if (route === 'settings') body = viewSettings();
   app.innerHTML = topbar() + body;
   const focusId = justSaved;
@@ -1533,6 +1721,14 @@ document.addEventListener('click', (ev) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden){ hiddenAt = Date.now(); return; }
+  const ws = weekStartStr(new Date());
+  if (ws !== weekAtBoot){
+    weekAtBoot = ws;
+    if (closeWeeks()){
+      const w = pendingReward();
+      if (w && route !== 'reward'){ rewardWeek = w.start; rewardFrom = 'auto'; route = 'reward'; render(); }
+    }
+  }
   if (pinSet() && unlocked && hiddenAt && (Date.now() - hiddenAt) > 60000){
     unlocked = false;
     showLock();
@@ -1580,6 +1776,19 @@ document.addEventListener('click', (ev) => {
     return;
   }
   if (act === 'go'){ route = btn.dataset.route; render(); return; }
+  if (act === 'rewardDone'){
+    markRewardSeen(rewardWeek);
+    rewardWeek = null;
+    route = rewardFrom === 'tab' ? 'rewards' : (S.kids.length ? 'pick' : 'setup');
+    rewardFrom = 'auto';
+    render(); return;
+  }
+  if (act === 'openweek'){
+    rewardWeek = btn.dataset.week || null;
+    rewardFrom = 'tab';
+    route = 'reward';
+    render(); return;
+  }
   if (act === 'pickkid'){
     kidId = kid; route = 'today'; viewDate = ymd(new Date());
     Sound.init();
@@ -1899,6 +2108,11 @@ document.addEventListener('change', (ev) => {
 });
 
 /* ---------- تشغيل ---------- */
+closeWeeks();
+(function(){
+  const w = pendingReward();
+  if (w){ rewardWeek = w.start; route = 'reward'; }
+})();
 if (pinSet()) showLock(); else render();
 if ('serviceWorker' in navigator){
   window.addEventListener('load', () => {
@@ -1934,6 +2148,14 @@ function showUpdateBar(worker){
 setInterval(checkPrayer, 25000);
 setInterval(() => {
   const t = ymd(new Date());
+  const ws = weekStartStr(new Date());
+  if (ws !== weekAtBoot){
+    weekAtBoot = ws;
+    if (closeWeeks()){
+      const w = pendingReward();
+      if (w){ rewardWeek = w.start; rewardFrom = 'auto'; route = 'reward'; render(); return; }
+    }
+  }
   if (viewDate !== t){ viewDate = t; if (route === 'today') render(); }
 }, 30000);
 setInterval(tickPrayerCard, 30000);
