@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2027.01.01.9';
+const VER = '2027.01.01.10';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -347,7 +347,6 @@ save();
 let route = S.kids.length ? 'pick' : 'setup';
 let kidId = null;
 let viewDate = ymd(new Date());
-let viewDay = 'today';        /* 'today' | 'yesterday' — امبارح بيتفتح بنية المستخدم بس */
 let weekDay = new Date().getDay();
 let pendingPhotoFor = null;
 let justSaved = null;
@@ -452,19 +451,12 @@ function setMark(kid, dateStr, taskId, val){
 }
 
 /* ---------- «أنجز الكل» ---------- */
-let doneAllDay = 'today';
 function doneAllExcluded(name){
   const list = (S.settings.doneAllExclude || []).map(x => String(x || '').trim()).filter(Boolean);
   const n = String(name || '');
   return list.some(w => n.indexOf(w) !== -1);
 }
 function yesterdayStr(){ const d = new Date(); d.setDate(d.getDate() - 1); return ymd(d); }
-function yesterdayOpen(){
-  /* «أمس» لحد ١٢ الضهر بتوقيت الجهاز، وبس لو لسه في نفس الأسبوع المفتوح */
-  if (new Date().getHours() >= 12) return false;
-  return weekStartStr(yesterdayStr()) === weekStartStr(new Date());
-}
-function doneAllDate(day){ return day === 'yesterday' && yesterdayOpen() ? yesterdayStr() : ymd(new Date()); }
 function doneAllPending(kid, date){
   return tasksForDate(date).filter(t => markOf(kid, date, t.id) === 0 && !doneAllExcluded(t.name));
 }
@@ -834,7 +826,6 @@ function viewToday(){
   const today = ymd(new Date());
   const yest = yesterdayStr();
   /* الشاشة بتعرض النهاردة بس — مفيش أي طريقة لعرض يوم فات (طلب مرمر ١ يناير) */
-  viewDay = 'today';
   viewDate = today;
   const d = fromYmd(viewDate);
   const isToday = viewDate === today;
@@ -1779,10 +1770,9 @@ document.addEventListener('click', (ev) => {
 function syncDay(){
   const t = ymd(new Date());
   if (viewDate === t) return false;
-  if (viewDay === 'yesterday' && yesterdayOpen()){ viewDate = yesterdayStr(); return false; }   /* عرض امبارح مقصود */
   viewDate = t;
-  viewDay = 'today';
-  if (route === 'today' || route === 'reward' || route === 'rewards') render();
+  weekDay = new Date().getDay();          /* جدول الأسبوع يتابع اليوم الجديد */
+  if (route === 'today' || route === 'week' || route === 'reward' || route === 'rewards') render();
   return true;
 }
 window.addEventListener('focus', () => { syncDay(); });
@@ -1859,7 +1849,7 @@ document.addEventListener('click', (ev) => {
     render(); return;
   }
   if (act === 'pickkid'){
-    kidId = kid; route = 'today'; viewDay = 'today'; viewDate = ymd(new Date());
+    kidId = kid; route = 'today'; viewDate = ymd(new Date());
     Sound.init();
     render(); return;
   }
