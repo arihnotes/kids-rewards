@@ -94,8 +94,8 @@ body.light #toast .t{background:rgba(24,30,60,.95)}
   .topbar .brand{font-size:16px}
   .topbar .brand .logo{width:36px;height:36px;border-radius:12px}
   .topbar .brand .logo svg{width:20px;height:20px}
-  .topbar .tabs{order:3; flex:1 1 100%; display:grid; grid-template-columns:repeat(4,1fr); gap:4px; padding:5px; min-width:0}
-  .topbar .tab{padding:8px 2px; font-size:clamp(11px,3vw,13.5px); text-align:center; white-space:nowrap; overflow:hidden; min-width:0}
+  .topbar .tabs{order:3; flex:1 1 100%; display:grid; grid-template-columns:repeat(5,1fr); gap:4px; padding:5px; min-width:0}
+  .topbar .tab{padding:8px 1px; font-size:clamp(10px,2.7vw,13px); text-align:center; white-space:nowrap; overflow:hidden; min-width:0}
   .iconbtn{width:40px;height:40px;border-radius:12px}
 }
 .brand{display:flex; align-items:center; gap:10px; font-weight:800; font-size:20px; letter-spacing:.2px}
@@ -398,12 +398,49 @@ body.light .pindots i{border-color:rgba(30,40,70,.35)}
 .lockcard.shake{animation:lshake .45s}
 @keyframes lshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 .pinin{letter-spacing:10px;text-align:center;font-size:20px;width:120px}
+/* ---------- المكافآت ---------- */
+.rewardhero{margin-top:6px;border-radius:26px;padding:clamp(18px,3vw,28px);border:1px solid rgba(255,201,77,.45);
+  background:linear-gradient(135deg, rgba(255,201,77,.22), rgba(139,92,246,.20) 55%, var(--card) 100%);
+  box-shadow:var(--shadow);text-align:center}
+.rewardhero .rwcap{font-size:13px;font-weight:800;letter-spacing:.4px;color:var(--gold)}
+.rewardhero .rwrange{font-size:clamp(19px,4vw,26px);font-weight:900;margin-top:6px}
+.rewardhero .rwtotal{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.rewardhero .rwpill{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:16px;font-size:clamp(17px,3.6vw,23px);font-weight:900;
+  color:var(--gold);background:rgba(255,201,77,.14);border:1px solid rgba(255,201,77,.45)}
+.rewardhero .rwpill .coin{width:24px;height:24px}
+.rewardhero .rwpill.money{color:var(--good);background:rgba(52,211,153,.13);border-color:rgba(52,211,153,.4)}
+body.light .rewardhero .rwpill{background:rgba(255,171,0,.16);border-color:rgba(190,130,0,.4);color:#8a5b00}
+body.light .rewardhero .rwpill.money{background:rgba(15,157,107,.12);border-color:rgba(15,157,107,.35);color:#067a52}
+.rewardhero .rwsub{margin-top:8px;font-size:12.5px;color:var(--muted);font-weight:700}
+body.light .rewardhero{background:linear-gradient(135deg, rgba(255,178,60,.30), rgba(109,61,240,.18) 55%, #fff 100%);border-color:rgba(190,130,0,.45)}
+.rwrow{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:18px;background:var(--card2);border:1px solid var(--line);margin-bottom:9px}
+.rwrow.top{border-color:rgba(255,201,77,.65);background:linear-gradient(160deg,rgba(255,201,77,.18),var(--card2))}
+.rwrow .rwinfo{flex:1;min-width:0}
+.rwrow .rwn{font-weight:800;font-size:15.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;overflow-wrap:anywhere}
+.rwrow .rwstar{font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:999px;background:rgba(255,201,77,.2);border:1px solid rgba(255,201,77,.5);color:var(--gold)}
+.rwrow .rws{font-size:11.5px;color:var(--muted);font-weight:600;margin-top:2px;line-height:1.4}
+.rwrow .rwval{text-align:center;min-width:50px;flex:0 0 auto}
+.rwrow .rwval b{display:block;font-size:16px;font-weight:900}
+.rwrow .rwval small{display:block;font-size:10px;color:var(--muted);font-weight:700;margin-top:1px}
+.rwrow .rwval.money b{color:var(--good)}
+@media (max-width:380px){ .rwrow{gap:7px;padding:10px 9px} .rwrow .rwval{min-width:46px} .rwrow .rwval b{font-size:14.5px} .rwrow .rwn{font-size:14.5px} }
+body.light .rwrow .rwstar{background:rgba(255,171,0,.18);border-color:rgba(190,130,0,.45);color:#7a5000}
+body.light .rwrow .rwval.money b{color:#067a52}
+.nowrap{white-space:nowrap}
+.rwsep2{color:var(--muted);font-weight:700}
+.wkbox{border:1px solid var(--line);border-radius:18px;background:var(--card2);margin-bottom:10px;overflow:hidden}
+.wkbox summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 14px;font-weight:800;flex-wrap:wrap}
+.wkbox summary::-webkit-details-marker{display:none}
+.wkbox summary .wkh{flex:1;min-width:0;font-size:14px}
+.wkbox summary .wkt{font-size:12.5px;color:var(--gold);font-weight:800}
+.wkbox .wkbody{padding:0 10px 8px}
+</style>
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
 <div id="toast"><div class="t" id="toastmsg"></div></div>
-<script src="audio.js?v=2027.01.01.1"></script>
-<script src="app.js?v=2027.01.01.1"></script>
+<script src="audio.js?v=2027.01.01.2"></script>
+<script src="app.js?v=2027.01.01.2"></script>
 </body>
 </html>
