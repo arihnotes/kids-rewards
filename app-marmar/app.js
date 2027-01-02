@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2027.01.01.10';
+const VER = '2027.01.01.11';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -525,7 +525,10 @@ function closeWeeks(){
   if (!days.length) return false;
   const cur = weekStartStr(new Date());
   const last = S.weeks.length ? S.weeks[S.weeks.length - 1].start : '';
+  const prevD = fromYmd(cur); prevD.setDate(prevD.getDate() - 7);
+  const oldest = ymd(prevD);            /* أقدم أسبوع يتقفل: اللي خلص لسه — مفيش إغلاق رجعي */
   let start = weekStartStr(days[0]);
+  if (start < oldest) start = oldest;
   if (last && last > start) start = last;
   if (start >= cur) return false;
   recomputePenalties();
