@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2027.01.01.11';
+const VER = '2027.01.01.12';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -1023,7 +1023,10 @@ function viewReward(startStr){
   <div class="rewardhero">
     <div class="rwcap">مكافأة الأسبوع</div>
     <div class="rwrange">${weekRangeText(w)}</div>
-    <div class="rwtotal"><span class="rwpill">${COIN}${numAr(total)}</span><span class="rwpill money">${numAr(totalEgp)} ج.م</span></div>
+    <div class="rwtotal">
+      <span class="rwpill"><span class="rwlbl">إجمالي الكوينز</span><span class="rwv">${COIN}${numAr(total)}</span></span>
+      <span class="rwpill money"><span class="rwlbl">إجمالي الفلوس</span><span class="rwv">${numAr(totalEgp)} ج.م</span></span>
+    </div>
     <div class="rwsub">الأسبوع ده اتقفل لوحده يوم الجمعة ١٢ بالليل</div>
   </div>
   <div class="panel" style="margin-top:18px">
