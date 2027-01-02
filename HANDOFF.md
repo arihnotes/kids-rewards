@@ -7,22 +7,27 @@ Everything a new agent needs to continue this work without asking the user to st
 | Thing | Value |
 | --- | --- |
 | Repo (public, no token needed to read/clone) | https://github.com/arihnotes/kids-rewards |
-| Live app | https://arihnotes.github.io/kids-rewards/app/ |
-| Root URL (redirect only) | https://arihnotes.github.io/kids-rewards/ → `app/` |
-| Current version | `VER = '2027.01.01.3'` (in `app/app.js`) |
-| Current service worker cache | `stars-home-v34` (in `app/sw.js`) |
-| Local working copy (agent workspace box) | `/workspace/kids-rewards/` (git clone) and `/workspace/work/` — `app/` in the second is the test mirror; `node_modules` + `verify.js` there drive puppeteer tests, screenshots in `/workspace/work/shots2/` |
+| **Live app (hers — the only build that gets published)** | **https://arihnotes.github.io/kids-rewards/app-marmar/** |
+| Public build — **FROZEN, never edit or bump** | https://arihnotes.github.io/kids-rewards/app/ (VER `2027.01.01.3`, cache `stars-home-v34`) |
+| Root URL (redirect only) | https://arihnotes.github.io/kids-rewards/ → `app/` (the frozen build) |
+| Current version | `VER = '2027.01.01.13'` (in `app-marmar/app.js`) |
+| Current service worker cache | `stars-home-v44` (in `app-marmar/sw.js`) |
+| Local working copy (agent workspace box) | `/workspace/kids-rewards/` (git clone; edit `app-marmar/`) — `/workspace/work/` holds a local test mirror plus `puppeteer-core`; serve with `python3 -m http.server` and run the puppeteer scripts there |
 
 Repo layout:
 
 ```
 /                index.html (redirect to app/), sw.js (self-unregistering SW killer),
                  README.md, styles.css, app.js, audio.js, manifest.webmanifest, icon.svg  ← OLD app, not used
-/app/            THE LIVE APP: index.html, app.js, audio.js, sw.js, manifest.webmanifest, icon.svg
+/app-marmar/     **THE LIVE APP SHE USES**: index.html, app.js, audio.js, sw.js, manifest.webmanifest, icon.svg
+/app/            the public build, FROZEN at 2027.01.01.3 / stars-home-v34 — do not touch
 /app/adhan-p1..p4.js  ← leftovers from the removed adhan feature (unused, not in SW cache, safe to delete)
+/app/app-marmar/ ← stray duplicate of the app, unused (safe to delete; not served)
 ```
 
-The root files are the previous generation of the app. Only `app/` matters. Do not edit root files.
+The root files are the previous generation of the app. Only `app-marmar/` is published from now on. Do not edit root files and do not touch `app/`.
+
+Both builds are served from the same origin (`arihnotes.github.io`), so they share `localStorage['stars-home-v1']` — that is deliberate: she can open either URL and see the same data.
 
 ## 2. How to publish
 
@@ -30,10 +35,10 @@ GitHub Pages serves the repo's `main` branch automatically; there is **no build 
 
 ### Route A — GitHub web editor (what has been used; needs the signed-in cloud browser, no token)
 
-1. `tools cloud_browser_scheduler acquire --url "https://github.com/arihnotes/kids-rewards/edit/main/app/app.js" --task-description "…"`
-2. For each file: `navigate` to `https://github.com/arihnotes/kids-rewards/edit/main/app/<file>` → `cloud_browser find "file contents editor"` (take the `textbox` ref) → `cloud_browser form-input --ref <ref> --value-file /workspace/kids2/app/<file>` → click «Commit changes…» → wait 2–3 s → click the dialog's «Commit changes» → poll `execute-js "return location.pathname"` until it becomes `/…/blob/main/app/<file>`.
+1. `tools cloud_browser_scheduler acquire --url "https://github.com/arihnotes/kids-rewards/edit/main/app-marmar/app.js" --task-description "…"`
+2. For each file: `navigate` to `https://github.com/arihnotes/kids-rewards/edit/main/app-marmar/<file>` → `cloud_browser find "editor textbox"` (take the ref whose text starts with `Editing <file>`) → `cloud_browser form-input --ref <ref> --value-file /workspace/kids-rewards/app-marmar/<file>` → click «Commit changes…» → wait 2–3 s → click the dialog's «Commit changes» → poll `execute-js "return location.href"` until it becomes `/…/blob/main/app-marmar/<file>`.
 3. A commit sometimes takes 20–40 s to land; re-poll before assuming failure. If the editor still shows `/edit/`, re-open the commit dialog and click the confirm button again.
-4. Do **not** trust reading the editor back: CodeMirror virtualizes `.cm-content`, so a correct 95 KB file reads back as ~2 KB. Verify by committing and comparing md5 of `https://raw.githubusercontent.com/arihnotes/kids-rewards/main/app/<file>` against the local file.
+4. Do **not** trust reading the editor back: CodeMirror virtualizes `.cm-content`, so a correct 115 KB file reads back as a couple of KB. Verify by committing and comparing md5 of `https://raw.githubusercontent.com/arihnotes/kids-rewards/main/app-marmar/<file>` against the local file.
 5. New files: `https://github.com/arihnotes/kids-rewards/new/main?filename=<path>`.
 6. Binary uploads through the web upload page fail (HTTP 400 at commit for mp3 ≥ ~350 KB). Text files up to ~100 KB are fine.
 
@@ -51,9 +56,9 @@ Reading/cloning works anonymously (repo is public). Pushing does not: no credent
 ### Verification after every deploy
 
 ```bash
-curl -s "https://arihnotes.github.io/kids-rewards/app/index.html?n=$RANDOM" | grep -o "v=2026[0-9.]*"
-curl -s "https://arihnotes.github.io/kids-rewards/app/sw.js?n=$RANDOM"        | grep -o "stars-home-v[0-9]*"
-curl -s "https://arihnotes.github.io/kids-rewards/app/app.js?n=$RANDOM"       | grep -o "VER = '[^']*'"
+curl -s "https://arihnotes.github.io/kids-rewards/app-marmar/index.html?n=$RANDOM" | grep -o "v=20[0-9][0-9][0-9.]*" | sort -u
+curl -s "https://arihnotes.github.io/kids-rewards/app-marmar/sw.js?n=$RANDOM"        | grep -o "stars-home-v[0-9]*" | head -1
+curl -s "https://arihnotes.github.io/kids-rewards/app-marmar/app.js?n=$RANDOM"       | grep -o "VER = '[^']*'" | head -1
 ```
 
 ## 3. Release ritual (mandatory)
@@ -66,7 +71,7 @@ Every change that touches `app.js`, `audio.js` or the CSS must bump **all** of:
 
 Her phone keeps stale caches otherwise. Never clear her localStorage as a "fix" — that destroys the kids' data.
 
-## 4. What the app does (state as of VER 2027.01.01.1)
+## 4. What the app does (state as of VER 2027.01.01.13)
 
 Single-page, offline-capable, Arabic RTL, no accounts, no email, no server. All data in `localStorage['stars-home-v1']`.
 
@@ -105,6 +110,8 @@ Single-page, offline-capable, Arabic RTL, no accounts, no email, no server. All 
 
 ## 6. Rules that came from the user (do not silently change)
 
+0. **Publish only to `app-marmar/`.** The public `app/` build stays frozen at `2027.01.01.3` — never edit it, never bump it, never repoint the root redirect at it. Nothing may spend money, sign up, or send email.
+
 1. No seeded/example kid names and no importing old data — she enters real names and photos.
 2. Only today is markable by hand; nothing about past or future days. **One exception she asked for (1 Jan 2027):** the bulk «أنجز الكل» button can also mark **yesterday**, and only until 12:00 noon device time (`yesterdayOpen()`); after noon the «أمس» option disappears.
 3. All times are 12-hour with ص/م and Arabic-Indic digits.
@@ -119,14 +126,24 @@ Single-page, offline-capable, Arabic RTL, no accounts, no email, no server. All 
 
 ## 7. Local testing (no deploy needed)
 
-In the workspace box: `cd /workspace/kids2 && python3 -m http.server 8221 --directory /workspace/kids2`
-Then run a puppeteer script against `http://127.0.0.1:8221/` (Chrome at `/usr/bin/google-chrome-stable`, `puppeteer-core` already installed in `/workspace/kids2/node_modules`).
+Copy `app-marmar/` into the test mirror, serve it, and drive it with puppeteer:
 
-Useful scripts in `/workspace/kids2/`: `pin_test.js` (PIN + merge migration), `pen_test.js` (penalty maths), `noadhan_test.js` (no adhan requests, sounds intact), `light_shots.js` (light theme screenshots), `live_safety_test.js`, `trash_test2.js`, `photofix_test.js`, `version_check.js`.
+```bash
+cp /workspace/kids-rewards/app-marmar/* /workspace/work/app/
+cd /workspace/work && python3 -m http.server 8221 --directory /workspace/work/app &
+node /workspace/work/verify.js      # needs puppeteer-core in /workspace/work/node_modules
+```
 
-After editing `/workspace/kids2/app.js|index.html|sw.js|audio.js`, copy into the mirror before deploying: `cp app.js index.html sw.js audio.js app/`.
+Chrome is at `/usr/bin/google-chrome-stable`; `puppeteer-core` is installed in `/workspace/work/node_modules`. Screenshots land in `/workspace/work/shots*/`; copy them to `/downloads/` before attaching them to a message (attachment paths are workspace paths).
+
+A device timezone/hour can be faked with `page.evaluateOnNewDocument` overriding `Date.prototype.getHours`, which is how the «أمس» before-noon rule and the Saturday weekly close get tested.
 
 ## 8. Last changes
+
+**Maintenance handover (2 Jan 2027, ~10:00 EET)**
+- Ownership passed to the standing maintenance agent. Verified before touching anything: `app-marmar/` on `main` is byte-identical to the live build (md5 of `app.js`, `index.html`, `sw.js`, `audio.js`, `manifest.webmanifest`) at `VER 2027.01.01.13` / `stars-home-v44` / `?v=2027.01.01.13`, and the public `app/` is still frozen at `2027.01.01.3` / `v34`.
+- This handoff file previously described `app/` as the live app and told the reader to publish there — that would have shipped her changes to the frozen public build. Sections 1, 2 and 6 now point at `app-marmar/`.
+
 
 **VER 2027.01.01.3 — weekly close + reward screen (1 Jan 2027, ~11:20 EET)**
 - Her request (app chat, 1 Jan): the week closes every Friday at 12, a screen shows each kid's coins and money, Saturday starts a new week from zero, the closed week stays saved and can be revisited. Confirmed by main as a permanent in-app setting, no retroactive closing, no manual zeroing.
