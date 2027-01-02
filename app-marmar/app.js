@@ -6,7 +6,7 @@
 const APP_NAME = 'نجوم البيت';
 /* ======================================================= */
 
-const VER = '2027.01.01.12';
+const VER = '2027.01.01.13';
 /* تصحيح من الأب/الأم بعد التسجيل — متفعّلش دلوقتي (سيبه false) */
 const ALLOW_PARENT_CORRECTION = false;
 const KEY = 'stars-home-v1';
@@ -1027,6 +1027,7 @@ function viewReward(startStr){
       <span class="rwpill"><span class="rwlbl">إجمالي الكوينز</span><span class="rwv">${COIN}${numAr(total)}</span></span>
       <span class="rwpill money"><span class="rwlbl">إجمالي الفلوس</span><span class="rwv">${numAr(totalEgp)} ج.م</span></span>
     </div>
+    ${rows.length > 1 && rows.length <= 4 ? `<div class="rwsum">مجموع الأولاد: ${rows.map(r => numAr(r.egp)).join(' + ')} = ${numAr(totalEgp)} ج.م</div>` : ''}
     <div class="rwsub">الأسبوع ده اتقفل لوحده يوم الجمعة ١٢ بالليل</div>
   </div>
   <div class="panel" style="margin-top:18px">
